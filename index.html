@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pixel Gridiron</title>
+<meta name="claude:search" content="Pixel Gridiron is a retro pixel-art American football game for phones. You drag back to throw slingshot-style passes, swipe to juke defenders and kick field goals, while your defence is simulated between drives. Between games you run a franchise through a season, playoffs and a championship, spending coaching credits to train players and sign free agents. An arcade football manager in chunky 8-bit style.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#100d20">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<style>
+  html, body { margin: 0; height: 100%; background: #100d20; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; }
+  #rotate { display: none; position: fixed; left: 0; right: 0; bottom: 8%; text-align: center; color: #f6b93b; font: bold 15px/1.4 monospace; letter-spacing: 1px; pointer-events: none; }
+  body.portrait #rotate { display: block; }
+</style>
+</head>
+<body>
+<canvas id="game" width="384" height="216"></canvas>
+<div id="rotate">TURN YOUR PHONE SIDEWAYS<br>FOR THE FULL STADIUM</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "Pixel Gridiron",
+  "short_name": "Gridiron",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#100d20",
+  "theme_color": "#100d20"
+}
