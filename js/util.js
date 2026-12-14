@@ -31,3 +31,19 @@ export function fmtClock(s) {
   s = Math.max(0, Math.ceil(s));
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 }
+// Run fn with Math.random replaced by a seeded generator (deterministic rosters).
+export function withSeed(seed, fn) {
+  const orig = Math.random;
+  let a = seed >>> 0;
+  Math.random = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  try { return fn(); } finally { Math.random = orig; }
+}
+export const fmtMoney = (m) => '$' + (m >= 10 ? Math.round(m) : m.toFixed(1)) + 'M';
+export const sum = (a, f = (x) => x) => a.reduce((s, x) => s + f(x), 0);
+export const avg = (a, f = (x) => x) => (a.length ? sum(a, f) / a.length : 0);

@@ -3,24 +3,33 @@
 <head>
 <meta charset="utf-8">
 <title>Pixel Gridiron</title>
-<meta name="claude:search" content="Pixel Gridiron is a retro pixel-art American football game for phones. You drag back to throw slingshot-style passes, swipe to juke defenders and kick field goals, while your defence is simulated between drives. Between games you run a franchise through a season, playoffs and a championship, spending coaching credits to train players and sign free agents. An arcade football manager in chunky 8-bit style.">
+<meta name="claude:search" content="Pixel Gridiron is a retro pixel-art American football game for phones with a side-on stadium camera. Throw slingshot passes, juke tacklers, return kickoffs and punts, and play full defense by steering a defender. Exhibition modes include quick games, two-minute drills, goal-line stands, overtime and a field goal challenge. The franchise mode covers a 16-team league with box scores, injuries, a salary cap, a draft, free agency, trades, staff, facilities, awards and a Hall of Fame. Also has a team editor and detailed settings.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#100d20">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.json">
 <style>
   html, body { margin: 0; height: 100%; background: #100d20; overflow: hidden; }
   body { display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; }
-  #rotate { display: none; position: fixed; left: 0; right: 0; bottom: 8%; text-align: center; color: #f6b93b; font: bold 15px/1.4 monospace; letter-spacing: 1px; pointer-events: none; }
+  #rotate { display: none; position: fixed; left: 0; right: 0; bottom: 6%; text-align: center; color: #f6b93b; font: bold 15px/1.4 monospace; letter-spacing: 1px; pointer-events: none; }
   body.portrait #rotate { display: block; }
+  #ask { display: none; position: fixed; inset: 0; background: rgba(8,6,20,0.78); align-items: center; justify-content: center; z-index: 5; }
+  #ask.on { display: flex; }
+  #ask .box { background: #211c3d; border: 3px solid #0b0916; box-shadow: 0 0 0 2px #f6b93b; padding: 14px; width: min(420px, 86vw); font: bold 14px monospace; color: #f4f1ea; }
+  #ask label { display: block; margin-bottom: 8px; color: #f6b93b; letter-spacing: 1px; }
+  #ask input, #ask textarea { width: 100%; box-sizing: border-box; font: bold 16px monospace; padding: 8px; background: #141127; color: #fff; border: 2px solid #4a4663; text-transform: uppercase; }
+  #ask textarea { height: 120px; text-transform: none; font-size: 11px; }
+  #ask .row { display: flex; gap: 8px; margin-top: 10px; }
+  #ask button { flex: 1; font: bold 14px monospace; padding: 8px; border: 2px solid #0b0916; background: #f6b93b; color: #1a1426; cursor: pointer; }
+  #ask button.no { background: #4a4663; color: #fff; }
 </style>
 </head>
 <body>
 <canvas id="game" width="384" height="216"></canvas>
 <div id="rotate">TURN YOUR PHONE SIDEWAYS<br>FOR THE FULL STADIUM</div>
+<div id="ask"><div class="box"><label id="askLabel"></label><input id="askInput" autocomplete="off" spellcheck="false"><textarea id="askArea" spellcheck="false"></textarea><div class="row"><button class="no" id="askNo">CANCEL</button><button class="no" id="askCopy">COPY</button><button id="askOk">OK</button></div></div></div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
