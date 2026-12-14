@@ -53,26 +53,19 @@ export function buildGround(teamL, teamR, opts = {}) {
   const c = makeCanvas(w, h), g = c.getContext('2d');
   const gx = (x) => Math.round((x - TX0) * TPX);
   const gy = (y) => Math.round((y - Y0) * TPY);
-  const g1 = opts.snow ? '#9fbf9a' : '#4f9e3d', g2 = opts.snow ? '#aecbaa' : '#5aac47';
-  // outer turf
-  g.fillStyle = opts.snow ? '#8fb08a' : '#418a34'; g.fillRect(0, 0, w, h);
-  for (let x = TX0; x < TX1; x += 5) {
-    g.fillStyle = (Math.floor(x / 5) & 1) ? (opts.snow ? '#8aab86' : '#3e8532') : (opts.snow ? '#93b48e' : '#448e37');
-    g.fillRect(gx(x), 0, 5 * TPX, h);
-  }
-  // mowing stripes
-  for (let x = 10; x < 110; x += 5) {
-    g.fillStyle = (x / 5) & 1 ? g1 : g2;
-    g.fillRect(gx(x), gy(0), 5 * TPX, gy(FW) - gy(0));
+  // flat, bright turf with soft 10-yard bands
+  const g1 = opts.snow ? '#b7d3b2' : '#5fbf45', g2 = opts.snow ? '#c0dbbb' : '#66c84b';
+  g.fillStyle = opts.snow ? '#adc9a8' : '#58b33f'; g.fillRect(0, 0, w, h);
+  for (let x = 10; x < 110; x += 10) {
+    g.fillStyle = (x / 10) & 1 ? g1 : g2;
+    g.fillRect(gx(x), gy(0), 10 * TPX, gy(FW) - gy(0));
   }
   // end zones
   const ez = (x0, team) => {
-    g.fillStyle = shade(team.c1, 0.92); g.fillRect(gx(x0), gy(0), 10 * TPX, gy(FW) - gy(0));
-    g.fillStyle = shade(team.c1, 0.8);
-    for (let i = 0; i < 10; i += 2) g.fillRect(gx(x0 + i), gy(0), TPX, gy(FW) - gy(0));
-    const name = team.name.toUpperCase();
-    const sc = name.length <= 9 ? 2 : 1;
-    const step = sc === 2 ? 18 : 12;
+    g.fillStyle = team.c1; g.fillRect(gx(x0), gy(0), 10 * TPX, gy(FW) - gy(0));
+    const name = (team.name || team.city).toUpperCase();
+    const sc = name.length <= 11 ? 2 : 1;
+    const step = sc === 2 ? 16 : 12;
     let y = gy(FC) - (name.length * step) / 2;
     for (const ch of name) {
       drawText(g, ch, gx(x0 + 5) + 1, y + 1, '#00000055', sc, 'center');
@@ -103,18 +96,17 @@ export function buildGround(teamL, teamR, opts = {}) {
       drawText(g, n, gx(x) + 1, gy(ny), line, 2, 'center');
     }
   }
-  // midfield logo
+  // midfield logo: the home team's helmet letter in a plain disc
   const mx = gx(60), my = gy(FC);
-  g.fillStyle = teamL.c2;
-  ellipse(g, mx, my, 50, 30, teamL.c2);
-  ellipse(g, mx, my, 46, 26, teamL.c1);
-  drawText(g, teamL.abbr, mx + 1, my - 6, '#00000066', 2, 'center');
-  drawText(g, teamL.abbr, mx, my - 7, teamL.c2, 2, 'center');
+  ellipse(g, mx, my, 34, 22, teamL.c2 === '#ffffff' ? teamL.c1 : teamL.c2);
+  ellipse(g, mx, my, 31, 19, teamL.c1);
+  const lg = (teamL.logo || teamL.abbr[0]).slice(0, 1);
+  drawText(g, lg, mx, my - 10, teamL.c2 === teamL.c1 ? '#ffffff' : teamL.c2, 3, 'center');
   // near sideline: coaching box, track and benches
-  g.fillStyle = opts.snow ? '#c9d6c6' : '#346f2b'; g.fillRect(0, gy(FW) + 4, w, h);
+  g.fillStyle = opts.snow ? '#c9d6c6' : '#4fa63a'; g.fillRect(0, gy(FW) + 4, w, h);
   g.fillStyle = line;
   for (let x = TX0; x < TX1; x += 2) g.fillRect(gx(x), gy(FW + 2), TPX, 2);
-  g.fillStyle = opts.snow ? '#b3b9c2' : '#5b4a3c'; g.fillRect(0, gy(FW + 3.6), w, gy(Y1) - gy(FW + 3.6));
+  g.fillStyle = opts.snow ? '#b3b9c2' : '#3f8f31'; g.fillRect(0, gy(FW + 3.6), w, gy(Y1) - gy(FW + 3.6));
   const bench = (x0, x1, team) => {
     g.fillStyle = shade(team.c1, 0.7); g.fillRect(gx(x0), gy(FW + 5.2), gx(x1) - gx(x0), 8);
     g.fillStyle = team.c1; g.fillRect(gx(x0), gy(FW + 4.8), gx(x1) - gx(x0), 4);
@@ -122,7 +114,7 @@ export function buildGround(teamL, teamR, opts = {}) {
   };
   bench(36, 54, teamL); bench(66, 84, teamR);
   // far side margin
-  g.fillStyle = opts.snow ? '#b9c4b6' : '#3a7c2f'; g.fillRect(0, 0, w, gy(-1.6));
+  g.fillStyle = opts.snow ? '#b9c4b6' : '#4fa63a'; g.fillRect(0, 0, w, gy(-1.6));
   if (opts.snow) {
     for (let i = 0; i < 2600; i++) { g.fillStyle = Math.random() < 0.5 ? '#ffffff' : '#e6eef2'; g.fillRect(Math.random() * w, Math.random() * h, 2, 1); }
   }
@@ -151,51 +143,47 @@ export function drawGround(ctx, view, tex, camX) {
 // ---------------------------------------------------------------------------
 // Stands behind the far sideline
 // ---------------------------------------------------------------------------
-const SHIRTS = ['#e6e6e6', '#d94b4b', '#3b6fd1', '#f2c94c', '#2b2b2b', '#8a5cc2', '#e07b39', '#56b870'];
 const SKIN = ['#f3c99a', '#e0ac69', '#c68642', '#8d5524', '#5c3a21'];
 export function buildStands(teamA, teamB, frame, night) {
   const w = (SX1 - SX0) * PX * KS, h = STANDS_H;
   const c = makeCanvas(w, h), g = c.getContext('2d');
   let seed = 98765;
   const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  const dim = night ? 0.7 : 1;
-  g.fillStyle = shade('#2a2347', dim); g.fillRect(0, 0, w, h);
-  const boardH = 9;
-  // tiers
-  const rowH = 5;
+  const dim = night ? 0.72 : 1;
+  g.fillStyle = shade('#3a3358', dim); g.fillRect(0, 0, w, h);
+  const boardH = 10;
+  // a simple crowd: rows of chunky fans in the two teams' colours, every other row a step
+  const rowH = 7;
   let row = 0;
+  const cols = [teamA.c1, teamA.c1, teamA.c2, teamB.c1, teamB.c2, '#e8e8e8', '#3a3a44'];
   for (let y = h - boardH - 3 - rowH; y > -rowH; y -= rowH, row++) {
-    const f = (1 - Math.min(0.6, row * 0.05)) * dim;
-    g.fillStyle = shade('#4a4170', f); g.fillRect(0, y + rowH - 1, w, 1);
-    if (row === 4) { g.fillStyle = shade('#1c1733', f); g.fillRect(0, y, w, rowH); continue; } // aisle
-    for (let x = (row & 1) * 2; x < w; x += 4) {
-      if (r() < 0.07) continue;
-      const t = r();
-      const shirt = t < 0.38 ? teamA.c1 : t < 0.55 ? teamB.c1 : t < 0.68 ? teamA.c2 : SHIRTS[Math.floor(r() * SHIRTS.length)];
+    const f = (1 - Math.min(0.45, row * 0.06)) * dim;
+    g.fillStyle = shade('#2a2442', f); g.fillRect(0, y + rowH - 1, w, 1);
+    for (let x = (row & 1) * 3; x < w; x += 6) {
+      if (r() < 0.05) continue;
+      const shirt = cols[Math.floor(r() * cols.length)];
       const skin = SKIN[Math.floor(r() * SKIN.length)];
-      const up = frame === 1 && r() < 0.6 ? 1 : 0;
-      g.fillStyle = shade(shirt, f); g.fillRect(x, y + 2 - up, 3, 3);
-      g.fillStyle = shade(skin, f); g.fillRect(x + 1, y - up, 2, 2);
-      if (up && r() < 0.6) { g.fillRect(x, y - 2, 1, 2); g.fillRect(x + 3, y - 2, 1, 2); }
+      const up = frame === 1 && r() < 0.5 ? 1 : 0;
+      g.fillStyle = shade(shirt, f); g.fillRect(x, y + 3 - up, 5, 3);
+      g.fillStyle = shade(skin, f); g.fillRect(x + 1, y + 1 - up, 3, 2);
     }
   }
   // front wall + ad boards
   g.fillStyle = shade('#14112a', dim); g.fillRect(0, h - boardH - 3, w, 3);
-  g.fillStyle = shade('#9a96b8', dim); g.fillRect(0, h - boardH - 3, w, 1);
-  const ads = ['PIXEL GRIDIRON', 'GO ' + teamA.name, 'FIZZ COLA', 'GO ' + teamB.name, 'BIG PLAY TV', 'RETRO BURGER', 'TOUCHDOWN TIRES'];
-  const cols = [teamA.c1, '#c0392b', teamB.c1, '#1f6fb2', '#d68910', '#16a085', '#7d3c98'];
+  const ads = ['PIXEL GRIDIRON', 'GO ' + teamName2(teamA), 'FIZZ COLA', 'GO ' + teamName2(teamB), 'BIG PLAY TV', 'RETRO BURGER'];
+  const bcols = [teamA.c1, '#c0392b', teamB.c1, '#1f6fb2', '#d68910', '#16a085'];
   let ax = 0, ai = 0;
   while (ax < w) {
     const txt = ads[ai % ads.length];
-    const bw = txt.length * 6 + 14;
-    const col = cols[ai % cols.length];
-    g.fillStyle = '#0c0a18'; g.fillRect(ax, h - boardH, bw, boardH);
-    g.fillStyle = shade(col, dim); g.fillRect(ax + 1, h - boardH + 1, bw - 2, boardH - 2);
-    drawText(g, txt, ax + bw / 2, h - boardH + 1, '#ffffff', 1, 'center');
+    const bw = txt.length * 6 + 16;
+    g.fillStyle = shade(bcols[ai % bcols.length], dim); g.fillRect(ax, h - boardH, bw, boardH);
+    g.fillStyle = '#0c0a18'; g.fillRect(ax + bw - 1, h - boardH, 1, boardH);
+    drawText(g, txt, ax + bw / 2, h - boardH + 2, '#ffffff', 1, 'center');
     ax += bw; ai++;
   }
   return c;
 }
+const teamName2 = (t) => (t.name || t.city);
 
 export function drawStands(ctx, view, stands, camX, night, t) {
   const W = view.W;
@@ -217,34 +205,39 @@ export function drawStands(ctx, view, stands, camX, night, t) {
 }
 
 // ---------------------------------------------------------------------------
-// Player sprites: 12 x 18 (plus outline), facing right.
-// H helmet, h stripe, g second stripe, m facemask, s skin, J jersey, S pad
-// highlight, j number/trim, w gloves, P pants, p pants stripe, k socks, B shoes
-// b ball, L lace
+// Player sprites: 16 x 18 grid (plus outline), facing right. Big helmet, short
+// stocky body. Letters: H helmet, h stripe, e ear hole, m facemask, s skin,
+// J jersey, S shoulder pad, n number patch, w gloves, P pants, p pants stripe,
+// k socks, B shoes, b ball, L lace.
 // ---------------------------------------------------------------------------
-const BODY = [
-  '....HHHH....',
-  '...HhhhhH...',
-  '..HHHHHHHH..',
-  '..HHHHHHmmm.',
-  '..HHHHHssmsm',
-  '..HHHHHssmmm',
-  '...HHHHHss..',
-  '..JJJJJJJJ..',
-  '.JSSJJJJSSJ.',
-  '.JJJJjjJJJJ.',
-  'sJJJjjjjJJJs',
-  'sJJJJjjJJJJs',
-  'wJJJJJJJJJJw',
-  '..PPPPPPPP..',
-  '..PPpPPpPP..',
+const HEAD = [
+  '.....HHHHH......',
+  '...HHhhhhhHH....',
+  '..HHHHHHHHHHH...',
+  '..HHHHHHHHHHHH..',
+  '..HHHeHHHHHssm..',
+  '..HHHHHHHHHsmmm.',
+  '..HHHHHHHHHssm..',
+  '...ddHHHHHddmm..',
 ];
-const LEGS = [
-  ['..PPP..PPP..', '..kkk..kkk..', '..BBB..BBBB.'],
-  ['.PPP....PPP.', '.kk......kk.', 'BBB......BBB'],
-  ['...PPPPPP...', '....kkkk....', '....BBBBB...'],
-  ['..PPP..PPP..', '.kkk....kkk.', 'BBB.....BBB.'],
+const TORSO = [
+  '..SSScccccSS....',
+  '.SSSSJJJJJSSS...',
+  '.JJJJJJJJAJJJ...',
+  '..JJJJJJJAJJ....',
+  '..JJJJJJJwJJ....',
+  '...PPPPPPPP.....',
+  '...PPPpPPPP.....',
 ];
+const LEGS = {
+  stand: ['....PP..PP......', '....kk..kk......', '...BBB..BBB.....'],
+  a: ['...PP....PPP....', '..kk......kk....', '.BBB.......BBB..'],
+  mid: ['.....PPPP.......', '.....kkk........', '.....BBBB.......'],
+  b: ['....PPP.PP......', '...kk.....kk....', '..BBB.....BB....'],
+  kick: ['....PP...PPPP...', '....kk.....kkk..', '...BBB.......BBB'],
+  kneel: ['....PPPPPPP.....', '...kkk...PP.....', '..BBBkk..kkBB...'],
+};
+const RUN = ['a', 'mid', 'b', 'mid'];
 const spriteCache = new Map();
 
 function gridToCanvas(rows, pal, outline = OUTLINE) {
@@ -262,6 +255,7 @@ function gridToCanvas(rows, pal, outline = OUTLINE) {
   return c;
 }
 
+// clockwise: the top of the sprite ends up on the right
 function rotateRows(rows) {
   const h = rows.length, w = rows[0].length, out = [];
   for (let y = 0; y < w; y++) {
@@ -271,39 +265,67 @@ function rotateRows(rows) {
   }
   return out;
 }
-
+const trimRows = (rows) => rows.filter((r) => /[^.]/.test(r));
+const shift = (row, n) => (n > 0 ? '.'.repeat(n) + row.slice(0, row.length - n) : row.slice(-n) + '.'.repeat(-n));
 const setAt = (row, i, ch) => row.slice(0, i) + ch + row.slice(i + 1);
+const paint = (rows, r, cols, ch) => { for (const c of cols) rows[r] = setAt(rows[r], c, ch); };
 
-// pose: 0-3 run frames, 'stand', 'throw', 'kick'
+function buildRows(stripe, pose, ball) {
+  let head = HEAD.slice(), torso = TORSO.slice();
+  if (stripe === 'none') head[1] = '...HHHHHHHHH....';
+  else if (stripe === 'double') head[1] = '...HHhHhhHhH....';
+  let legs = LEGS.stand;
+  if (typeof pose === 'number') legs = LEGS[RUN[pose % 4]];
+  else if (LEGS[pose]) legs = LEGS[pose];
+  else if (pose === 'tackle' || pose === 'block') legs = LEGS.a;
+  if (ball) { paint(torso, 2, [10, 11], 'b'); paint(torso, 3, [10], 'L'); paint(torso, 3, [11], 'b'); paint(torso, 3, [9], 'w'); paint(torso, 4, [9], 'J'); }
+  if (pose === 'throw') {
+    // throwing arm cocked back, ball behind the helmet
+    paint(head, 2, [0, 1], 'b'); paint(head, 3, [0], 'L'); paint(head, 3, [1], 'b');
+    paint(head, 4, [0], 'J'); paint(head, 5, [0], 'J'); paint(head, 6, [1], 'J'); paint(head, 7, [1, 2], 'J');
+    paint(torso, 2, [9], 'J'); paint(torso, 3, [9], 'J'); paint(torso, 4, [9], 'J');
+  } else if (pose === 'block') {
+    torso[2] = '.JJJJJJJJAAAAw..'; torso[3] = '..JJJJJJJJJJJ...'; torso[4] = '..JJJJJJJJJJ....';
+  } else if (pose === 'celebrate') {
+    // both arms up beside the helmet
+    for (let r = 0; r <= 7; r++) { paint(head, r, [0], r === 0 ? 'w' : 'A'); paint(head, r, [14], r === 0 ? 'w' : 'A'); }
+    paint(torso, 2, [9], 'J'); paint(torso, 3, [9], 'J'); paint(torso, 4, [9], 'J');
+  } else if (pose === 'kneel') {
+    head = head.map((r) => shift(r, 1)); torso = torso.map((r) => shift(r, 1));
+  }
+  let rows = head.concat(torso, legs);
+  if (pose === 'tackle') {
+    // lean in: head and shoulders forward, arms reaching
+    rows = rows.map((r, i) => shift(r, i < 6 ? 2 : i < 11 ? 1 : 0));
+    paint(rows, 10, [12, 13], 'A'); paint(rows, 10, [14], 'w');
+  }
+  if (pose === 'kneel') rows = ['................'].concat(rows.slice(0, 15)).concat([LEGS.kneel[0], LEGS.kneel[2]]);
+  return rows;
+}
+
+// pose: 0-3 run cycle, 'stand', 'throw', 'kick', 'block', 'tackle', 'celebrate', 'kneel', 'dive'.
+// down: lying on the ground (tackled); 'dive' is the same shape stretched out head first.
 export function getSprite(team, skin, pose, face, ball, down) {
   const key = teamKey(team) + skin + '|' + pose + '|' + face + '|' + (ball ? 1 : 0) + '|' + (down ? 1 : 0);
   let c = spriteCache.get(key);
   if (c) return c;
-  let rows = BODY.slice();
   const stripe = team.stripe || 'single';
-  if (stripe === 'none') rows[1] = '...HHHHHH...';
-  else if (stripe === 'double') { rows[1] = '...HhHHhH...'; }
-  if (ball) { rows[10] = 'sJJJjjjjJbLb'; rows[11] = 'sJJJJjjJJbbb'; }
-  if (pose === 'throw') {
-    rows[3] = 'bb' + rows[3].slice(2);
-    rows[4] = 'Lb' + rows[4].slice(2);
-    rows[5] = 's.' + rows[5].slice(2);
-    rows[6] = 's..' + rows[6].slice(3);
-    rows[10] = '.' + rows[10].slice(1); rows[11] = '.' + rows[11].slice(1); rows[12] = '.' + rows[12].slice(1);
-  }
-  let legs = LEGS[typeof pose === 'number' ? pose : pose === 'kick' ? 1 : 0];
-  if (pose === 'kick') legs = ['..PPP.PPP...', '..kkk...kkk.', '..BBB....BBB'];
-  rows = rows.concat(legs);
-  if (down) rows = rotateRows(rows);
+  let rows;
+  if (down || pose === 'dive') {
+    rows = buildRows(stripe, pose === 'dive' ? 'block' : 'stand', ball);
+    rows = trimRows(rotateRows(rows));
+    if (down) rows = rows.map((r) => r.split('').reverse().join('')); // knocked back: head behind
+  } else rows = buildRows(stripe, pose, ball);
   if (face < 0) rows = rows.map((r) => r.split('').reverse().join(''));
   const pal = {
-    H: team.helmet, h: team.c2, g: '#ffffff', m: team.mask || '#c8c8c8', s: SKIN[skin % SKIN.length],
-    J: team.c1, S: shade(team.c1, 1.25), j: team.c2, w: '#ececec', P: team.pants, p: team.c1,
-    k: team.socks || shade(team.c1, 0.85), B: '#1d1c24', b: '#8a4b1f', L: '#ffffff',
+    H: team.helmet, h: team.c2, e: shade(team.helmet, 0.45), d: shade(team.helmet, 0.7), m: team.mask || '#c8c8c8', s: SKIN[skin % SKIN.length],
+    J: team.c1, S: shade(team.c1, 1.2), A: shade(team.c1, 0.78), c: team.c2 === team.c1 ? '#ffffff' : team.c2, w: '#efefef', P: team.pants, p: team.c2 === team.pants ? team.c1 : team.c2,
+    k: team.socks || team.c1, B: '#1d1c24', b: '#8a4b1f', L: '#ffffff',
   };
+  if (team.helmet === team.c2) pal.h = team.c1;
   c = gridToCanvas(rows, pal);
   spriteCache.set(key, c);
-  if (spriteCache.size > 3000) spriteCache.clear();
+  if (spriteCache.size > 4000) spriteCache.clear();
   return c;
 }
 

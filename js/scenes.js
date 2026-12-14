@@ -1,10 +1,10 @@
 // Title, exhibition, team picker, settings, team editor, match wrapper and results.
-import { Base, drawBackdrop, teamTile, topLines, bigTitle } from './base.js';
+import { Base, drawBackdrop, teamTile, teamGrid, topLines, bigTitle } from './base.js';
 import { drawText, drawOutlined, textWidth } from './font.js';
 import { panel, fade, COL, bar } from './ui.js';
 import { shade, clamp } from './util.js';
 import { getSprite, drawHelmet, drawPlayerIcon } from './render.js';
-import { BASE_TEAMS, exhibitionTeam, teamRatings, lineup, identity, saveCustom, DEFAULT_SETTINGS, pname, teamName, saveSettings } from './data.js';
+import { BASE_TEAMS, exhibitionTeam, teamRatings, lineup, identity, saveCustom, DEFAULT_SETTINGS, pname, teamName, divName, saveSettings } from './data.js';
 import { loadFranchise, saveFranchise, deleteFranchise, applyIdentity, FKEY } from './league.js';
 import { Match, DIFF } from './match.js';
 import { FranchiseMenuScene } from './franchise.js';
@@ -28,7 +28,9 @@ export class TitleScene extends Base {
     const L = identity(BASE_TEAMS[0]), R = identity(BASE_TEAMS[9]);
     drawHelmet(ctx, L, 18, H - 54, 2);
     drawHelmet(ctx, R, W - 64, H - 54, 2, -1);
-    drawText(ctx, 'V2.0', W - 4, H - 10, '#ffffff44', 1, 'right');
+    drawText(ctx, 'V2.1', W - 4, H - 10, '#ffffff44', 1, 'right');
+    if (g.canFullscreen && !g.fsFailed) { if (this.btn(ctx, W - 84, 4, 80, 16, g.isFullscreen() ? 'EXIT FULL SCREEN' : 'FULL SCREEN', { color: COL.panel2 })) g.toggleFullscreen(); }
+    else if (!g.standalone && !g.isFullscreen() && 'ontouchstart' in window) drawText(ctx, 'FULL SCREEN: OPEN IN YOUR PHONE BROWSER, THEN ADD TO HOME SCREEN', W / 2, H - 20, '#ffffff88', 1, 'center');
     drawText(ctx, g.settings.sound ? 'SOUND ON' : 'SOUND OFF', 4, H - 10, '#ffffff66', 1);
     if (g.input.tap && g.input.tap.x < 70 && g.input.tap.y > H - 16) { g.input.tap = null; g.toggleSound(); }
   }
@@ -47,34 +49,35 @@ export class TeamPickScene extends Base {
     const g = this.g, W = g.W, H = g.H;
     drawBackdrop(ctx, g, this.t, null, 0.7);
     if (this.header(ctx, this.title)) return this.onBack();
-    const n = this.teams.length, cols = 8, gap = 3;
-    const tw = Math.floor((W - 12 - gap * (cols - 1)) / cols), th = 40;
-    const x0 = Math.round((W - (cols * tw + (cols - 1) * gap)) / 2);
-    for (let i = 0; i < n; i++) {
-      const t = this.teams[i];
-      const x = x0 + (i % cols) * (tw + gap), y = 27 + Math.floor(i / cols) * (th + gap);
+    const grid = teamGrid(W, this.teams.length, 26, 29);
+    grid.cells.forEach((c, i) => {
       const dis = this.opts.disabled === i;
-      teamTile(ctx, g, t, x, y, tw, th, i === this.sel, 'OVR ' + this.ratings[i].ovr);
-      if (dis) { ctx.fillStyle = '#000a'; ctx.fillRect(x, y, tw, th); }
-      if (!dis && this.hitRect(x, y, tw, th)) this.sel = i;
-    }
+      teamTile(ctx, g, this.teams[i], c.x, c.y, c.w, c.h, i === this.sel);
+      if (dis) { ctx.fillStyle = '#000a'; ctx.fillRect(c.x, c.y, c.w, c.h); }
+      if (!dis && this.hitRect(c.x, c.y, c.w, c.h)) this.sel = i;
+    });
     // details
     const t = this.teams[this.sel], r = this.ratings[this.sel];
-    const py = 27 + 2 * (th + gap) + 2, ph = H - py - 30;
+    const py = grid.bottom + 3, ph = H - py - 28;
     panel(ctx, 6, py, W - 12, ph);
-    ctx.fillStyle = t.c1; ctx.fillRect(7, py + 1, 6, ph - 2);
-    ctx.fillStyle = t.c2; ctx.fillRect(13, py + 1, 2, ph - 2);
-    drawHelmet(ctx, t, 22, py + 8, 2);
-    drawPlayerIcon(ctx, t, 72, py + 6, 2, 'stand', 2);
-    drawText(ctx, t.city, 110, py + 8, COL.dim, 1);
-    drawText(ctx, t.name, 110, py + 18, '#ffffff', 2);
-    const stat = (lbl, v, y) => { drawText(ctx, lbl, 110, y, COL.dim, 1); bar(ctx, 150, y + 1, Math.round((v - 40) / 6), 10, v >= 75 ? COL.green : v >= 65 ? COL.gold : COL.red, 6); drawText(ctx, String(v), 222, y, '#ffffff', 1); };
-    stat('OFF', r.off, py + 38); stat('DEF', r.def, py + 48); stat('ST', r.st, py + 58);
+    ctx.fillStyle = t.c1; ctx.fillRect(7, py + 1, 5, ph - 2);
+    ctx.fillStyle = t.c2; ctx.fillRect(12, py + 1, 2, ph - 2);
+    drawHelmet(ctx, t, 18, py + 6, 2);
+    drawPlayerIcon(ctx, t, 66, py + Math.max(2, ph - 46), 2, 'stand', 2);
+    const tx = 104;
+    drawText(ctx, teamName(t), tx, py + 5, '#ffffff', 2);
+    drawText(ctx, divName(t) + '   OVR ' + r.ovr, tx, py + 21, COL.gold, 1);
+    const stat = (lbl, v, y) => { drawText(ctx, lbl, tx, y, COL.dim, 1); bar(ctx, tx + 22, y + 1, Math.round((v - 40) / 6), 10, v >= 75 ? COL.green : v >= 65 ? COL.gold : COL.red, 5); drawText(ctx, String(v), tx + 82, y, '#ffffff', 1); };
+    stat('OFF', r.off, py + 31); stat('DEF', r.def, py + 39);
+    if (ph > 54) stat('ST', r.st, py + 47);
     const L = lineup(t);
     const stars = [L.QB[0], L.RB[0], L.WR[0], L.DL[0], L.LB[0], L.CB[0]];
-    let sy = py + 8;
-    drawText(ctx, 'KEY PLAYERS', 250, sy, COL.gold, 1); sy += 11;
-    for (const p of stars) { if (sy > py + ph - 9) break; drawText(ctx, `${p.pos.padEnd(3)} ${pname(p)}`, 250, sy, '#ffffff', 1); drawText(ctx, String(p.ovr), W - 14, sy, COL.gold, 1, 'right'); sy += 10; }
+    const kx = Math.max(tx + 112, W - 150);
+    let sy = py + 5;
+    if (kx + 140 <= W) {
+      drawText(ctx, 'KEY PLAYERS', kx, sy, COL.gold, 1); sy += 10;
+      for (const p of stars) { if (sy > py + ph - 9) break; drawText(ctx, `${p.pos.padEnd(3)} ${pname(p)}`.slice(0, 19), kx, sy, '#ffffff', 1); drawText(ctx, String(p.ovr), W - 12, sy, COL.gold, 1, 'right'); sy += 9; }
+    }
     if (this.btn(ctx, W / 2 - 60, H - 25, 120, 20, this.opts.confirm || 'SELECT')) this.onPick(this.sel, this.teams[this.sel]);
   }
   hitRect(x, y, w, h) {
@@ -124,8 +127,8 @@ export class ExhibitionScene extends Base {
     const g = this.g;
     const back = () => g.setScene(this);
     g.setScene(new TeamPickScene(g, 'CHOOSE YOUR TEAM', (ui) => {
-      if (m.solo) return this.launch(m, ui, (ui + 1) % 16);
-      g.setScene(new TeamPickScene(g, 'CHOOSE YOUR OPPONENT', (oi) => this.launch(m, ui, oi), back, { disabled: ui, sel: (ui + 5) % 16, confirm: 'KICK OFF' }));
+      if (m.solo) return this.launch(m, ui, (ui + 1) % BASE_TEAMS.length);
+      g.setScene(new TeamPickScene(g, 'CHOOSE YOUR OPPONENT', (oi) => this.launch(m, ui, oi), back, { disabled: ui, sel: (ui + 9) % BASE_TEAMS.length, confirm: 'KICK OFF' }));
     }, back));
   }
   launch(m, ui, oi) {
@@ -242,11 +245,12 @@ const SETTINGS_TABS = [
     ['res', 'PIXEL SIZE', [['chunky', 'CHUNKY'], ['normal', 'NORMAL'], ['sharp', 'SHARP']], 'SIZE OF THE IN-GAME PIXELS'],
     ['shake', 'SCREEN SHAKE', BOOL, 'SHAKE ON BIG HITS'],
     ['names', 'PLAYER NAMES', BOOL, 'NAME OVER THE BALL CARRIER'],
+    ['autoFS', 'AUTO FULL SCREEN', BOOL, 'GO FULL SCREEN ON THE FIRST TOUCH'],
     ['fps', 'SHOW FPS', BOOL, ''],
   ]],
   ['FRANCHISE', [
-    ['seasonLen', 'SEASON LENGTH', [[8, '8 GAMES'], [10, '10 GAMES'], [14, '14 GAMES'], [15, '15 GAMES']], 'STARTS NEXT SEASON'],
-    ['playoffTeams', 'PLAYOFF TEAMS', [[2, '2'], [4, '4'], [6, '6'], [8, '8']], 'STARTS NEXT SEASON'],
+    ['seasonLen', 'SEASON LENGTH', [[8, '8 GAMES'], [10, '10 GAMES'], [14, '14 GAMES'], [17, '17 GAMES']], 'STARTS NEXT SEASON'],
+    ['playoffTeams', 'PLAYOFF TEAMS', [[4, '4'], [8, '8'], [12, '12'], [14, '14']], 'STARTS NEXT SEASON'],
     ['cap', 'SALARY CAP', [[160, '$160M'], [200, '$200M'], [240, '$240M'], [400, 'NO CAP']], 'TEAM PAYROLL LIMIT'],
     ['ownerPressure', 'CAN BE FIRED', BOOL, 'THE OWNER FIRES LOSING COACHES'],
     ['injuryRate', 'INJURY RATE', [[0, 'OFF'], [0.5, 'LOW'], [1, 'NORMAL'], [1.6, 'HIGH']], ''],
@@ -289,7 +293,7 @@ export class SettingsScene extends Base {
     const fr = loadFranchise();
     if (!fr) return;
     const S = this.g.settings;
-    Object.assign(fr.cfg, { weeks: Math.min(15, S.seasonLen), playoffTeams: S.playoffTeams, cap: S.cap, ownerPressure: S.ownerPressure, injuryRate: S.injuries ? S.injuryRate : 0, progression: S.progression });
+    Object.assign(fr.cfg, { weeks: Math.min(fr.teams.length - 1, S.seasonLen), playoffTeams: S.playoffTeams, cap: S.cap, ownerPressure: S.ownerPressure, injuryRate: S.injuries ? S.injuryRate : 0, progression: S.progression });
     saveFranchise(fr);
   }
   drawData(ctx) {
@@ -333,23 +337,22 @@ const COLOR_KEYS = [['c1', 'JERSEY'], ['c2', 'TRIM'], ['helmet', 'HELMET'], ['pa
 export class EditorScene extends Base {
   constructor(g) { super(g); this.fr = loadFranchise(); }
   teams() {
-    return BASE_TEAMS.map((b, i) => (this.fr ? this.fr.teams[i] : { ...identity({ ...b, ...(this.g.custom[i] || {}) }), id: i }));
+    return this.fr ? this.fr.teams : BASE_TEAMS.map((b, i) => ({ ...identity({ ...b, ...(this.g.custom[i] || {}) }), id: i }));
   }
   draw(ctx) {
     const g = this.g, W = g.W, H = g.H;
     drawBackdrop(ctx, g, this.t, null, 0.75);
     if (this.header(ctx, 'TEAM EDITOR', true, this.fr ? 'EDITS APPLY TO YOUR FRANCHISE TOO' : '')) return g.setScene(new TitleScene(g));
     const ts = this.teams();
-    const cols = 8, gap = 3, tw = Math.floor((W - 12 - gap * (cols - 1)) / cols), th = 44;
-    const x0 = Math.round((W - (cols * tw + (cols - 1) * gap)) / 2);
+    const grid = teamGrid(W, ts.length, 28, 38);
     ts.forEach((t, i) => {
-      const x = x0 + (i % cols) * (tw + gap), y = 30 + Math.floor(i / cols) * (th + gap);
-      teamTile(ctx, g, t, x, y, tw, th, false, g.custom[i] ? 'EDITED' : '');
+      const c = grid.cells[i];
+      teamTile(ctx, g, t, c.x, c.y, c.w, c.h, false, g.custom[i] ? 'EDITED' : '');
       const tp = g.input.tap;
-      if (tp && tp.x >= x && tp.x < x + tw && tp.y >= y && tp.y < y + th) { g.input.tap = null; g.setScene(new TeamEditScene(g, i, this)); }
+      if (tp && tp.x >= c.x && tp.x < c.x + c.w && tp.y >= c.y && tp.y < c.y + c.h) { g.input.tap = null; g.setScene(new TeamEditScene(g, i, this)); }
     });
-    drawText(ctx, 'TAP A TEAM TO CHANGE ITS NAME, COLORS, HELMET AND LOGO', W / 2, 30 + 2 * (th + gap) + 8, '#ffffff', 1, 'center');
-    if (this.fr) drawText(ctx, 'PLAYER NAMES AND NUMBERS CAN BE EDITED FROM THE TEAM PAGE', W / 2, 30 + 2 * (th + gap) + 20, COL.dim, 1, 'center');
+    drawText(ctx, 'TAP A TEAM TO CHANGE ITS CITY, NICKNAME, COLORS, HELMET AND LOGO', W / 2, grid.bottom + 6, '#ffffff', 1, 'center');
+    if (this.fr) drawText(ctx, 'PLAYER NAMES AND NUMBERS CAN BE EDITED FROM THE TEAM PAGE', W / 2, grid.bottom + 17, COL.dim, 1, 'center');
   }
 }
 
@@ -358,7 +361,7 @@ export class TeamEditScene extends Base {
     super(g);
     this.id = id; this.parent = parent; this.ck = 0; this.view = 'team';
     this.fr = parent.fr;
-    this.t0 = identity({ ...BASE_TEAMS[id], ...(g.custom[id] || {}) });
+    this.t0 = identity(this.fr?.teams[id] ? { ...this.fr.teams[id] } : { ...(BASE_TEAMS[id] || BASE_TEAMS[0]), ...(g.custom[id] || {}) });
   }
   team() { return this.t0; }
   commit() {
@@ -369,7 +372,7 @@ export class TeamEditScene extends Base {
   }
   edit(field, label, max) {
     this.g.ask(label, this.t0[field], { max }).then((v) => {
-      if (!v) return;
+      if (v === null || (!v && field !== 'name')) return;
       this.t0[field] = field === 'abbr' ? v.replace(/ /g, '').slice(0, 3) : field === 'logo' ? v.slice(0, 1) : v;
       this.commit();
     });
@@ -381,12 +384,12 @@ export class TeamEditScene extends Base {
     // preview
     panel(ctx, 6, 26, 140, H - 32);
     ctx.fillStyle = shade(t.c1, 0.9); ctx.fillRect(7, 27, 138, 38);
-    drawText(ctx, t.name.slice(0, 11), 76, 40, t.c2, 2, 'center');
+    const big = (t.name || t.city).slice(0, 11);
+    drawText(ctx, big, 76, 40, t.c2 === t.c1 ? '#ffffff' : t.c2, big.length > 9 ? 1 : 2, 'center');
     drawHelmet(ctx, t, 14, 72, 3);
     const spr = getSprite(t, 2, Math.floor(this.t * 6) % 4, 1, true, false);
     ctx.drawImage(spr, 88, 70, spr.width * 3, spr.height * 3);
-    drawText(ctx, t.city, 76, H - 42, COL.dim, 1, 'center');
-    drawText(ctx, t.name, 76, H - 32, '#ffffff', 1, 'center');
+    drawText(ctx, teamName(t), 76, H - 32, '#ffffff', 1, 'center');
     if (this.view === 'roster') return this.drawRoster(ctx);
     // fields
     const x = 154, w = W - x - 6;
@@ -397,7 +400,7 @@ export class TeamEditScene extends Base {
       y += 19;
     };
     field('CITY', t.city, () => this.edit('city', 'CITY NAME', 14));
-    field('NAME', t.name, () => this.edit('name', 'TEAM NAME', 14));
+    field('NICK', t.name || '(NONE)', () => this.edit('name', 'NICKNAME (OPTIONAL - LEAVE EMPTY FOR CITY ONLY)', 14));
     const hw = Math.floor((w - 44) / 3) - 2;
     drawText(ctx, 'ABBR', x, y + 5, COL.dim, 1);
     if (this.btn(ctx, x + 44, y, hw, 16, t.abbr, { color: COL.panel2 })) this.edit('abbr', 'ABBREVIATION (3 LETTERS)', 3);

@@ -48,20 +48,19 @@ window.__game = game;
 setVolumes(game.settings);
 
 function resize() {
-  const dpr = window.devicePixelRatio || 1;
-  const cw = window.innerWidth, ch = window.innerHeight;
-  const dw = Math.round(cw * dpr), dh = Math.round(ch * dpr);
-  // Each scene asks for a number of rows; the width follows the screen shape.
+  const wrap = document.getElementById('wrap');
+  const cw = wrap.clientWidth || window.innerWidth, ch = wrap.clientHeight || window.innerHeight;
+  // Each scene asks for a number of rows; the width follows the screen shape so the canvas fills it.
   const res = { chunky: 186, normal: 206, sharp: 236 }[game.settings.res] || 206;
   const want = game.scene?.res === 'match' ? res : 240;
-  let s = dh / want;
-  let W = Math.floor(dw / s), H = want;
-  if (W < want * 1.6) { W = Math.round(want * 1.78); s = dw / W; H = Math.min(want, Math.floor(dh / s)); if (H < want * 0.9) H = want; }
-  W = Math.min(W, Math.round(want * 2.4));
+  const aspect = Math.min(2.5, cw / Math.max(1, ch));
+  let W, H;
+  if (aspect >= 1.6) { H = want; W = Math.round(want * aspect); }
+  else { W = Math.round(want * 1.6); H = Math.min(Math.round(want * 1.25), Math.round(W / Math.max(1.28, aspect))); } // squarer screens get extra rows
   canvas.width = W; canvas.height = H;
   const scale = Math.min(cw / W, ch / H);
-  canvas.style.width = W * scale + 'px';
-  canvas.style.height = H * scale + 'px';
+  canvas.style.width = Math.round(W * scale) + 'px';
+  canvas.style.height = Math.round(H * scale) + 'px';
   game.W = W; game.H = H;
   ctx.imageSmoothingEnabled = false;
   document.body.classList.toggle('portrait', ch > cw * 1.1);
@@ -69,6 +68,24 @@ function resize() {
 game.resize = resize;
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
+window.visualViewport?.addEventListener('resize', resize);
+document.addEventListener('fullscreenchange', () => setTimeout(resize, 50));
+document.addEventListener('webkitfullscreenchange', () => setTimeout(resize, 50));
+
+// ---- full screen: real fullscreen + landscape lock where the browser allows it
+const docEl = document.documentElement;
+game.canFullscreen = !!(docEl.requestFullscreen || docEl.webkitRequestFullscreen) && (document.fullscreenEnabled ?? document.webkitFullscreenEnabled) !== false;
+game.isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+game.standalone = !!(window.matchMedia?.('(display-mode: standalone)').matches || window.matchMedia?.('(display-mode: fullscreen)').matches || navigator.standalone);
+game.toggleFullscreen = () => {
+  try {
+    if (game.isFullscreen()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+    const lock = () => { try { screen.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch (e) { /* not allowed here */ } };
+    const r = req.call(docEl, { navigationUI: 'hide' });
+    if (r && r.then) r.then(lock, () => { game.fsFailed = true; }); else lock();
+  } catch (e) { game.fsFailed = true; }
+};
 
 function toLocal(e) {
   const r = canvas.getBoundingClientRect();
@@ -77,6 +94,8 @@ function toLocal(e) {
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   initAudio();
+  // first touch: go full screen on phones (once; the buttons on the title and pause screens toggle it after that)
+  if (!game.fsTried && e.pointerType === 'touch' && game.settings.autoFS !== false && game.canFullscreen && !game.isFullscreen() && !game.standalone) { game.fsTried = true; game.toggleFullscreen(); }
   if (game.input.down) return; // single-finger game
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
   const p = toLocal(e);

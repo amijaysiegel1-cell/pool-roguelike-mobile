@@ -4,7 +4,7 @@
 import { rnd, irnd, clamp, pick, gauss, shuffle, avg, sum } from './util.js';
 import {
   BASE_TEAMS, makeTeam, makePlayer, lineup, teamRatings, autoDepth, fixDepth, payroll, salaryFor, refresh,
-  pname, fullName, teamName, confOf, POSITIONS, ROSTER_COUNTS, STARTERS, ATTRS, WEIGHTS, setPidCounter, baseTeam, identity, byId,
+  pname, fullName, teamName, confOf, divOf, POSITIONS, ROSTER_COUNTS, STARTERS, ATTRS, WEIGHTS, setPidCounter, baseTeam, identity, byId,
 } from './data.js';
 
 export const FKEY = 'pixelgridiron.v2.franchise';
@@ -23,20 +23,20 @@ const COACH_LAST = ['HOLLIS', 'DRAPER', 'KOSTER', 'BANKS', 'MCCRAE', 'PRUITT', '
 export function newFranchise(userId, settings, custom = {}) {
   const teams = BASE_TEAMS.map((b, i) => makeTeam(i, baseTeam(i, custom)));
   const fr = {
-    v: 2, year: 2027, week: 0, phase: 'season', offStep: null,
+    v: 3, year: 2027, week: 0, phase: 'season', offStep: null,
     userId, teams, schedule: [], results: [], playoff: null,
     credits: 12, facilities: { training: 1, medical: 1, stadium: 1, scouting: 1 },
     staff: { oc: coach(2), dc: coach(2), st: coach(1) }, staffPool: [],
     owner: 65, fans: 45, news: [], history: [], hof: [], records: {}, retired: [],
     draftClass: [], freeAgents: [], picks: [], tradeLog: [],
-    cfg: { weeks: Math.min(15, settings.seasonLen || 14), playoffTeams: settings.playoffTeams || 6, cap: settings.cap || 200, ownerPressure: settings.ownerPressure !== false, injuryRate: settings.injuryRate ?? 1, progression: settings.progression ?? 1 },
+    cfg: { weeks: Math.min(teams.length - 1, settings.seasonLen || 14), playoffTeams: settings.playoffTeams || 12, cap: settings.cap || 200, ownerPressure: settings.ownerPressure !== false, injuryRate: settings.injuryRate ?? 1, progression: settings.progression ?? 1 },
     fired: false, seasonsCoached: 0, coachRecord: { w: 0, l: 0, t: 0, titles: 0, playoffs: 0 },
   };
   for (const t of teams) for (const p of t.roster) p.draftYear = fr.year - (p.age - 21);
   makeSchedule(fr);
   makePicks(fr, fr.year + 1);
   makePicks(fr, fr.year + 2);
-  fr.freeAgents = genFreeAgents(14);
+  fr.freeAgents = genFreeAgents(Math.round(teams.length * 0.9));
   fr.staffPool = genStaffPool();
   fitCaps(fr);
   news(fr, 'WELCOME TO THE ' + teamName(userTeam(fr)) + '. THE OWNER EXPECTS ' + expectText(fr) + '.');
@@ -68,14 +68,15 @@ export function rankOf(fr, id) {
   return sorted.findIndex((s) => s.id === id) + 1;
 }
 export function expectText(fr) {
-  const r = rankOf(fr, fr.userId);
-  return r <= 3 ? 'A CHAMPIONSHIP' : r <= 7 ? 'A PLAYOFF RUN' : r <= 11 ? 'A WINNING SEASON' : 'SIGNS OF PROGRESS';
+  const r = rankOf(fr, fr.userId) / fr.teams.length; // 0..1, lower is better
+  return r <= 0.19 ? 'A CHAMPIONSHIP' : r <= 0.44 ? 'A PLAYOFF RUN' : r <= 0.69 ? 'A WINNING SEASON' : 'SIGNS OF PROGRESS';
 }
-function expectedWinPct(fr) { const r = rankOf(fr, fr.userId); return clamp(0.78 - (r - 1) * 0.04, 0.2, 0.8); }
+function expectedWinPct(fr) { const r = rankOf(fr, fr.userId); return clamp(0.78 - ((r - 1) * 0.64) / fr.teams.length, 0.2, 0.8); }
 
 // ---------------------------------------------------------------- schedule
 function makeSchedule(fr) {
-  const n = fr.teams.length, ids = shuffle([...Array(n).keys()]);
+  const n = fr.teams.length, weeks = Math.min(n - 1, fr.cfg.weeks);
+  const ids = shuffle([...Array(n).keys()]);
   const rounds = [];
   for (let r = 0; r < n - 1; r++) {
     const g = [];
@@ -86,7 +87,23 @@ function makeSchedule(fr) {
     rounds.push(g);
     ids.splice(1, 0, ids.pop());
   }
-  fr.schedule = shuffle(rounds).slice(0, fr.cfg.weeks);
+  // Division weeks: everyone plays each of their three division rivals once (needs divisions of four).
+  const divs = {};
+  for (const t of fr.teams) (divs[confOf(t) * 4 + divOf(t)] ||= []).push(t.id);
+  const groups = Object.values(divs);
+  let out = shuffle(rounds);
+  if (weeks >= 6 && groups.every((d) => d.length === 4)) {
+    const dw = [[[0, 1], [2, 3]], [[0, 2], [1, 3]], [[0, 3], [1, 2]]].map((pairs, k) => groups.flatMap((d) => pairs.map(([a, b]) => (k % 2 ? [d[a], d[b]] : [d[b], d[a]]))));
+    const isDiv = (m) => groups.some((d) => d.includes(m[0]) && d.includes(m[1]));
+    // prefer cross-division rounds for the rest so division games are not doubled up
+    out = out.sort((x, y) => x.filter(isDiv).length - y.filter(isDiv).length).slice(0, weeks - 3);
+    out = shuffle(out);
+    // spread the division weeks: one early, one mid, one at the end
+    out.splice(Math.floor(out.length * 0.2), 0, dw[0]);
+    out.splice(Math.floor(out.length * 0.6), 0, dw[1]);
+    out.push(dw[2]);
+  }
+  fr.schedule = out.slice(0, weeks);
   fr.results = fr.schedule.map(() => []);
 }
 
@@ -465,46 +482,62 @@ function fire(fr) {
 }
 
 // ---------------------------------------------------------------- standings & playoffs
-export function standings(fr, conf = null) {
+export function standings(fr, conf = null, div = null) {
   let list = fr.teams.slice();
-  if (conf !== null) list = list.filter((t) => confOf(t.id) === conf);
+  if (conf !== null) list = list.filter((t) => confOf(t) === conf);
+  if (div !== null) list = list.filter((t) => divOf(t) === div);
   const pct = (t) => (t.w + t.tie * 0.5) / Math.max(1, t.w + t.l + t.tie);
   return list.sort((a, b) => pct(b) - pct(a) || (b.pf - b.pa) - (a.pf - a.pa) || b.pf - a.pf);
 }
 
 function startPlayoffs(fr) {
-  const per = Math.max(1, Math.floor(fr.cfg.playoffTeams / 2));
-  const seeds = [0, 1].map((c) => standings(fr, c).slice(0, per).map((t) => t.id));
+  const confSize = fr.teams.filter((t) => confOf(t) === 0).length;
+  const per = clamp(Math.floor(fr.cfg.playoffTeams / 2), 1, confSize);
+  const seeds = [0, 1].map((c) => playoffSeeds(fr, c, per));
   fr.phase = 'playoffs';
   fr.playoff = { seeds, alive: seeds.map((s) => s.slice()), round: 0, games: [], results: [], done: false, champion: null, roundName: '' };
   const madeIt = seeds.flat().includes(fr.userId);
   if (madeIt) { fr.coachRecord.playoffs++; fr.owner = clamp(fr.owner + 8, 0, 100); fr.fans = clamp(fr.fans + 5, 0, 100); news(fr, 'CLINCHED A PLAYOFF SPOT!'); }
   else {
     const r = rankOf(fr, fr.userId);
-    fr.owner = clamp(fr.owner - (r <= 6 ? 14 : r <= 10 ? 7 : 2), 0, 100);
+    const rr = r / fr.teams.length;
+    fr.owner = clamp(fr.owner - (rr <= 0.38 ? 14 : rr <= 0.63 ? 7 : 2), 0, 100);
     news(fr, 'MISSED THE PLAYOFFS.');
   }
   seasonAwards(fr);
   setupPlayoffRound(fr);
 }
 
+// Division winners take the top seeds (when there is room for all four), then the best records.
+export function playoffSeeds(fr, c, per = Math.floor(fr.cfg.playoffTeams / 2)) {
+  const all = standings(fr, c);
+  const divs = [...new Set(all.map((t) => divOf(t)))];
+  if (per < divs.length || divs.length < 2) return all.slice(0, per).map((t) => t.id);
+  const winners = divs.map((d) => standings(fr, c, d)[0]);
+  const rest = all.filter((t) => !winners.includes(t));
+  const sortBy = (l) => l.slice().sort((a, b) => all.indexOf(a) - all.indexOf(b));
+  return [...sortBy(winners), ...rest.slice(0, per - winners.length)].map((t) => t.id);
+}
+
 function setupPlayoffRound(fr) {
   const P = fr.playoff;
   P.games = [];
-  const aliveCount = P.alive[0].length;
-  if (aliveCount === 1 && P.alive[1].length === 1) {
+  const n = P.alive[0].length;
+  if (n === 1 && P.alive[1].length === 1) {
     P.games.push([P.alive[0][0], P.alive[1][0]]);
     P.roundName = 'THE PIXEL BOWL';
     P.final = true;
-  } else {
-    for (const c of [0, 1]) {
-      const a = P.alive[c];
-      if (a.length === 4) { P.games.push([a[0], a[3]], [a[1], a[2]]); }
-      else if (a.length === 3) { P.games.push([a[1], a[2]]); }
-      else if (a.length === 2) { P.games.push([a[0], a[1]]); }
-    }
-    P.roundName = aliveCount === 2 ? 'CONFERENCE FINAL' : aliveCount === 3 ? 'WILD CARD' : 'DIVISIONAL ROUND';
+    return;
   }
+  // Seeds stay in order. Byes for the top seeds until the field is a power of two, then 1 v last, 2 v next-to-last...
+  let pw = 1;
+  while (pw * 2 <= n) pw *= 2;
+  for (const c of [0, 1]) {
+    const a = P.alive[c];
+    if (a.length === pw) for (let i = 0; i < pw / 2; i++) P.games.push([a[i], a[pw - 1 - i]]);
+    else { const k = a.length - pw; for (let i = 0; i < k; i++) P.games.push([a[pw - k + i], a[a.length - 1 - i]]); }
+  }
+  P.roundName = n === 2 ? 'CONFERENCE FINAL' : n === 4 ? 'DIVISIONAL ROUND' : 'WILD CARD';
 }
 
 function nextPlayoffRound(fr) {
@@ -731,8 +764,9 @@ export function pickLabel(fr, pk) { return `${pk.year} R${pk.round}` + (pk.orig 
 function prepareDraft(fr) {
   const year = fr.year + 1;
   const counts = { QB: 6, RB: 7, WR: 12, TE: 5, OL: 11, DL: 11, LB: 8, CB: 9, S: 5, K: 2, P: 2 };
+  const scale = fr.teams.length / 16;
   const cls = [];
-  for (const pos in counts) for (let i = 0; i < counts[pos]; i++) {
+  for (const pos in counts) for (let i = 0; i < Math.round(counts[pos] * scale); i++) {
     const q = clamp(54 + gauss() * 7 + (Math.random() < 0.06 ? 10 : 0), 40, 80);
     const p = makePlayer(pos, q, irnd(21, 23), rnd(4, 16));
     p.draftYear = year;
@@ -822,7 +856,7 @@ function genFreeAgents(n) {
   return out;
 }
 function prepareFA(fr) {
-  fr.freeAgents.push(...genFreeAgents(10));
+  fr.freeAgents.push(...genFreeAgents(Math.round(fr.teams.length * 0.65)));
   for (const p of fr.freeAgents) { p.ask = askingSalary(fr, p); p.interest = {}; }
   fr.faDay = 1;
   fr.offers = [];
@@ -902,7 +936,7 @@ function newSeason(fr) {
     if (t.id !== fr.userId) autoDepth(t);
   }
   fillRoster(fr, userTeam(fr));
-  fr.freeAgents = fr.freeAgents.filter((p) => p.ovr >= 50).slice(0, 40);
+  fr.freeAgents = fr.freeAgents.filter((p) => p.ovr >= 50).slice(0, Math.round(fr.teams.length * 2.5));
   for (const p of fr.freeAgents) p.ask = askingSalary(fr, p);
   makeSchedule(fr);
   fr.staffPool = genStaffPool();
@@ -991,7 +1025,9 @@ export function loadFranchise() {
     const s = localStorage.getItem(FKEY);
     if (!s) return null;
     const fr = JSON.parse(s);
-    if (fr.v !== 2) return null;
+    if (fr.v !== 2 && fr.v !== 3) return null;
+    // older saves: 16 teams, no stored conference/division
+    for (const t of fr.teams) { if (t.conf == null) t.conf = confOf(t.id < 8 ? 0 : 16); if (t.div == null) t.div = Math.floor((t.id % 8) / 4); }
     let max = 0;
     for (const t of fr.teams) for (const p of t.roster) max = Math.max(max, p.id);
     for (const p of [...fr.freeAgents, ...(fr.draftClass || [])]) max = Math.max(max, p.id);

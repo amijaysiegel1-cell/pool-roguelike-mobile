@@ -141,8 +141,10 @@ export const drawMethods = {
 
   entPose(e) {
     if (e.pose) return e.pose;
-    if (e.moving && !e.eng) return Math.floor(e.anim) % 4;
-    if (e.eng) return Math.floor(this.t * 6) % 2 ? 2 : 0;
+    if (e.lunge > 0) return e.jump > 0 ? 'celebrate' : 'dive';
+    if (e.diveT > 0) return 'dive';
+    if (e.eng) return e.side === 'O' ? 'block' : 'tackle';
+    if (e.moving) return Math.floor(e.anim) % 4;
     return 'stand';
   },
 
@@ -193,7 +195,7 @@ export const drawMethods = {
       const s = this.toScreen(e);
       const face = this.flip ? -e.face : e.face;
       const holding = b.state === 'held' && b.holder === e;
-      const spr = getSprite(this.T[e.tk], e.pl.skin ?? 1, e.down ? 'stand' : this.entPose(e), face, holding && !e.down, e.down);
+      const spr = e.down ? getSprite(this.T[e.tk], e.pl.skin ?? 1, e.dove ? 'dive' : 'stand', face, false, !e.dove) : getSprite(this.T[e.tk], e.pl.skin ?? 1, this.entPose(e), face, holding, false);
       const dx = Math.round(s.x - spr.width / 2), dy = Math.round(s.y - spr.height + 2);
       ctx.drawImage(spr, dx, dy);
       if (holding && e.down) { ctx.fillStyle = '#8a4b1f'; ctx.fillRect(Math.round(s.x) + 2, Math.round(s.y) - 3, 3, 2); }
@@ -271,34 +273,41 @@ export const drawMethods = {
   drawHUD(ctx) {
     const W = this.g.W;
     const U = this.T.user, O = this.T.opp;
-    const h = 20, w = Math.min(W - 40, 300), x = Math.round((W - w) / 2) - 10, y = 2;
-    ctx.fillStyle = '#0b0916'; ctx.fillRect(x, y, w, h);
-    const tw = 74;
+    // bold pixel text: drawn twice, one pixel apart
+    const bold = (txt, x, y, col, sc = 1, al = 'left') => { drawText(ctx, txt, x + 1, y + 1, '#000000', sc, al); drawText(ctx, txt, x, y, col, sc, al); drawText(ctx, txt, x + 1, y, col, sc, al); };
+    const h = 22, w = Math.min(W - 36, 300), x = Math.round((W - w) / 2) - 10, y = 2;
+    ctx.fillStyle = '#000000'; ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+    ctx.fillStyle = '#16142a'; ctx.fillRect(x, y, w, h);
+    const tw = 70, sw = 26;
     const team = (t, sx, score, right, tk) => {
-      ctx.fillStyle = t.c1; ctx.fillRect(sx, y + 1, tw, h - 2);
-      ctx.fillStyle = shade(t.c1, 0.7); ctx.fillRect(sx, y + h - 4, tw, 3);
-      drawHelmet(ctx, t, right ? sx + tw - 23 : sx + 2, y + 2, 1, right ? -1 : 1);
-      drawText(ctx, t.abbr, right ? sx + tw - 26 : sx + 26, y + 3, t.c2 === t.c1 ? '#ffffff' : t.c2, 1, right ? 'right' : 'left', '#000000');
+      ctx.fillStyle = t.c1; ctx.fillRect(sx, y, tw, h);
+      ctx.fillStyle = t.c2; ctx.fillRect(sx, y + h - 3, tw, 3);
+      drawHelmet(ctx, t, right ? sx + tw - 22 : sx + 1, y + 2, 1, right ? -1 : 1);
+      bold(t.abbr, right ? sx + tw - 26 : sx + 24, y + 4, t.c2 === t.c1 ? '#ffffff' : t.c2, 1, right ? 'right' : 'left');
       const poss = this.poss === tk && (this.kind === 'scrimmage' || this.kind === 'twopt') && this.state !== 'over';
-      if (poss) { ctx.fillStyle = '#ffd23f'; ctx.fillRect(right ? sx + tw - 30 : sx + 26, y + 12, 4, 3); }
-      for (let i = 0; i < 3; i++) { ctx.fillStyle = i < this.timeouts[tk] ? '#ffffff' : '#00000055'; ctx.fillRect(right ? sx + tw - 40 - i * 4 : sx + 34 + i * 4, y + 13, 3, 2); }
-      drawText(ctx, String(score), right ? sx - 4 : sx + tw + 4, y + 4, '#ffffff', 2, right ? 'right' : 'left');
+      if (poss) { ctx.fillStyle = '#ffd23f'; ctx.fillRect(right ? sx + tw - 30 : sx + 24, y + 13, 5, 3); }
+      for (let i = 0; i < 3; i++) { ctx.fillStyle = i < this.timeouts[tk] ? '#ffffff' : '#00000066'; ctx.fillRect(right ? sx + tw - 40 - i * 5 : sx + 32 + i * 5, y + 14, 4, 2); }
+      // score box
+      const bx = right ? sx - sw : sx + tw;
+      ctx.fillStyle = '#0b0916'; ctx.fillRect(bx, y, sw, h);
+      bold(String(score), bx + sw / 2, y + 4, '#ffffff', 2, 'center');
     };
-    team(U, x + 1, this.score.user, false, 'user');
-    team(O, x + w - tw - 1, this.score.opp, true, 'opp');
+    team(U, x, this.score.user, false, 'user');
+    team(O, x + w - tw, this.score.opp, true, 'opp');
     const mid = x + w / 2;
     const qtxt = this.mode === 'practice' ? 'PRACTICE' : this.mode === 'fg' ? 'KICKS' : this.q > 4 ? 'OT' : ordinal(this.q);
     let clk = this.clock - (this.state === 'call' || this.state === 'presnap' ? this.pendingRunoff || 0 : 0);
-    drawText(ctx, qtxt, mid, y + 3, '#ffd23f', 1, 'center');
-    drawText(ctx, this.mode === 'practice' || this.mode === 'fg' ? '--' : fmtClock(Math.max(0, clk)), mid, y + 12, '#ffffff', 1, 'center');
+    bold(qtxt, mid, y + 3, '#ffd23f', 1, 'center');
+    bold(this.mode === 'practice' || this.mode === 'fg' ? '--' : fmtClock(Math.max(0, clk)), mid, y + 12, '#ffffff', 1, 'center');
     // down & distance tag
     if ((this.kind === 'scrimmage' || this.kind === 'twopt') && this.los != null && ['call', 'presnap', 'live', 'dead', 'aiwait'].includes(this.state)) {
       const goal = this.los + this.togo >= 110;
       const dd = this.kind === 'twopt' ? 'TWO-POINT TRY' : `${ordinal(this.down)} & ${goal ? 'GOAL' : Math.max(1, Math.round(this.togo))}`;
       const txt = dd + '  ' + this.yardText(this.los);
       const tw2 = textWidth(txt) + 8;
-      ctx.fillStyle = '#0b0916cc'; ctx.fillRect(Math.round(mid - tw2 / 2), y + h + 1, tw2, 10);
-      drawText(ctx, txt, mid, y + h + 2, '#ffffff', 1, 'center');
+      ctx.fillStyle = '#000000'; ctx.fillRect(Math.round(mid - tw2 / 2) - 1, y + h + 1, tw2 + 3, 12);
+      ctx.fillStyle = '#d4312e'; ctx.fillRect(Math.round(mid - tw2 / 2), y + h + 2, tw2 + 1, 10);
+      bold(txt, mid, y + h + 3, '#ffffff', 1, 'center');
     }
     if (this.mode === 'fg' && this.fgc) {
       const txt = `MADE ${this.fgc.made}   MISSES ${this.fgc.miss}/3`;
@@ -377,7 +386,7 @@ export const drawMethods = {
     const isTwo = this.kind === 'twopt';
     OFF_CALLS_UI.forEach((c, i) => {
       const x = x0 + i * (cw + gap), y = py + 12;
-      if (this.btn(ctx, x, y, cw, 26, '', { color: c.kind === 'run' ? '#2f7d3a' : '#2d5ec4', icon: (cc) => { this.cardIcon(cc, c.id, x, y, cw, 26); drawText(cc, c.label, x + cw / 2, y + 16, '#ffffff', 1, 'center'); } })) this.callPlay(c);
+      if (this.btn(ctx, x, y, cw, 26, '', { color: c.kind === 'run' ? '#2f7d3a' : '#2d5ec4', icon: (cc) => { this.cardIcon(cc, c.id, x, y, cw, 26); const SHORT = { dive: 'DIVE', toss: 'TOSS', quick: 'QUICK', deep: 'DEEP', pa: 'PLAY ACT', screen: 'SCREEN' }; const lbl = textWidth(c.label) + 4 <= cw ? c.label : SHORT[c.id] || c.label; drawText(cc, lbl, x + cw / 2, y + 16, '#ffffff', 1, 'center'); } })) this.callPlay(c);
     });
     // specials
     const y2 = py + 42, bw = 70;
@@ -411,7 +420,9 @@ export const drawMethods = {
     const sub = { runstop: 'STACK THE BOX', zone: 'SAFE COVERAGE', man: 'TIGHT COVERAGE', blitz: 'SEND 5 RUSHERS', prevent: 'NO BIG PLAYS' };
     DEF_UI.forEach((c, i) => {
       const x = x0 + i * (cw + gap), y = py + 12;
-      if (this.btn(ctx, x, y, cw, 26, c.label + '\n' + sub[c.id], { color: c.id === 'blitz' ? '#b8432f' : '#3d3a6b' })) this.callDefense(c.id);
+      const fit = (l, sh) => (textWidth(l) + 4 <= cw ? l : sh);
+      const shortL = { runstop: 'RUN STOP', zone: 'ZONE', man: 'MAN', blitz: 'BLITZ', prevent: 'PREVENT' }, shortS = { runstop: 'STACK BOX', zone: 'SAFE', man: 'TIGHT', blitz: '5 RUSH', prevent: 'NO BIG' };
+      if (this.btn(ctx, x, y, cw, 26, fit(c.label, shortL[c.id] || c.label) + '\n' + fit(sub[c.id], shortS[c.id] || ''), { color: c.id === 'blitz' ? '#b8432f' : '#3d3a6b' })) this.callDefense(c.id);
     });
     if (this.mode !== 'practice' && this.btn(ctx, x0, py + 42, 86, 16, 'TIMEOUT ' + this.timeouts.user, { color: '#8f3d3d', disabled: this.timeouts.user <= 0 || !(this.pendingRunoff > 0) })) this.userSpecial('timeout');
     if (this.S.defense === 'sim' && false) {}
@@ -609,7 +620,9 @@ export const drawMethods = {
     panel(ctx, x, y, w, h);
     drawOutlined(ctx, 'PAUSED', W / 2, y + 8, COL.gold, '#000', 2);
     if (this.btn(ctx, x + 20, y + 30, w - 40, 20, 'RESUME')) this.paused = false;
-    if (this.btn(ctx, x + 20, y + 54, w - 40, 20, this.g.settings.sound ? 'SOUND: ON' : 'SOUND: OFF', { color: COL.panel2 })) this.g.toggleSound();
+    const hw = (w - 44) / 2;
+    if (this.btn(ctx, x + 20, y + 54, hw, 20, this.g.settings.sound ? 'SOUND: ON' : 'SOUND: OFF', { color: COL.panel2 })) this.g.toggleSound();
+    if (this.btn(ctx, x + 24 + hw, y + 54, hw, 20, this.g.isFullscreen?.() ? 'WINDOW' : 'FULL SCREEN', { color: COL.panel2, disabled: !this.g.canFullscreen })) this.g.toggleFullscreen();
     const canSim = this.mode === 'game' && this.state !== 'over';
     if (this.btn(ctx, x + 20, y + 78, w - 40, 20, 'SIM REST OF GAME', { color: COL.blue, disabled: !canSim })) this.simRest();
     if (this.btn(ctx, x + 20, y + 102, w - 40, 20, this.cfg.franchise ? 'FORFEIT (LOSS)' : 'QUIT', { color: '#8f3d3d' })) {

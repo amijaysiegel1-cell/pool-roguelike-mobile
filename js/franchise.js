@@ -4,12 +4,12 @@ import { drawText, drawOutlined, textWidth } from './font.js';
 import { panel, fade, COL, bar } from './ui.js';
 import { clamp, shade, fmtMoney } from './util.js';
 import { drawHelmet, getSprite } from './render.js';
-import { POSITIONS, ATTRS, ATTR_NAMES, WEIGHTS, ROLE_DESC, STARTERS, teamRatings, lineup, payroll, pname, fullName, teamName, byId, fixDepth, confOf, CONF } from './data.js';
+import { POSITIONS, ATTRS, ATTR_NAMES, WEIGHTS, ROLE_DESC, STARTERS, teamRatings, lineup, payroll, pname, fullName, teamName, byId, fixDepth, confOf, divOf, CONF, DIVS } from './data.js';
 import {
   newFranchise, loadFranchise, saveFranchise, deleteFranchise, userTeam, userGame, simUserGame, applyGame, advanceWeek, userBoost,
   standings, leaders, offseasonNext, OFF_STEPS, OFF_NAMES, resignPlayer, payrollAfterResign, runDraftUntilUser, autoDraftUser, draftPlayer, currentPick,
   offerFA, faAdvanceDay, fillRoster, evaluateTrade, executeTrade, tradeDeadlinePassed, pickLabel, trainPlayer, trainCost, upgradeFacility, facCost, hireStaff,
-  FAC, STAFF_ROLES, releasePlayer, askingSalary, gradeOf, expectText, userPlayoffStatus, ROSTER_MAX, playerValue, applyIdentity,
+  FAC, STAFF_ROLES, playoffSeeds, releasePlayer, askingSalary, gradeOf, expectText, userPlayoffStatus, ROSTER_MAX, playerValue, applyIdentity,
 } from './league.js';
 import { TitleScene, TeamPickScene, MatchScene, ResultScene } from './scenes.js';
 
@@ -36,7 +36,7 @@ export class FranchiseMenuScene extends Base {
       if (this.btn(ctx, x, 112, w, 22, 'CONTINUE')) g.setScene(new HubScene(g, fr));
     } else {
       drawText(ctx, 'BUILD A DYNASTY. DRAFT, SIGN, TRADE AND COACH', W / 2, 50, '#ffffff', 1, 'center');
-      drawText(ctx, 'A 16-TEAM LEAGUE THROUGH SEASONS, PLAYOFFS', W / 2, 62, '#ffffff', 1, 'center');
+      drawText(ctx, 'A 32-TEAM LEAGUE THROUGH SEASONS, PLAYOFFS', W / 2, 62, '#ffffff', 1, 'center');
       drawText(ctx, 'AND THE PIXEL BOWL.', W / 2, 74, '#ffffff', 1, 'center');
     }
     const armed = this.armed;
@@ -58,7 +58,7 @@ export class HubScene extends Base {
   constructor(g, fr) {
     super(g);
     this.fr = fr; this.tab = 0; this.sub = { TEAM: 0, LEAGUE: 0, MOVES: 0 }; this.filter = 0; this.lcat = 0;
-    this.trade = { partner: (fr.userId + 1) % 16, give: new Set(), get: new Set(), givePk: new Set(), getPk: new Set(), verdict: null };
+    this.trade = { partner: (fr.userId + 1) % fr.teams.length, give: new Set(), get: new Set(), givePk: new Set(), getPk: new Set(), verdict: null };
     this.offer = null;
   }
   save() { if (this.g.settings.autoSave !== false) saveFranchise(this.fr); }
@@ -94,7 +94,7 @@ export class HubScene extends Base {
       drawText(ctx, `${opp.abbr} ${rec(opp)}`, a.x + lw - 12, a.y + 56, '#ffffff', 1, 'right');
       drawText(ctx, `OVR ${tr.ovr}`, a.x + 12, a.y + 66, COL.dim, 1);
       drawText(ctx, `OVR ${or.ovr}`, a.x + lw - 12, a.y + 66, COL.dim, 1, 'right');
-      drawText(ctx, opp.city + ' ' + opp.name, a.x + lw / 2, a.y + 80, COL.dim, 1, 'center');
+      drawText(ctx, teamName(opp), a.x + lw / 2, a.y + 80, COL.dim, 1, 'center');
       const bw = Math.floor((lw - 18) / 2);
       if (this.btn(ctx, a.x + 6, a.y + 92, bw, 26, 'PLAY GAME')) this.playGame(gm);
       if (this.btn(ctx, a.x + 12 + bw, a.y + 92, bw, 26, 'SIM GAME', { color: COL.blue })) this.simGame(gm);
@@ -309,17 +309,23 @@ export class HubScene extends Base {
     const y = a.y + 17, h = a.h - 17, s = this.sub.LEAGUE;
     if (s === 0) {
       const cw = Math.floor((a.w - 4) / 2);
-      const per = Math.max(1, Math.floor(fr.cfg.playoffTeams / 2));
       [0, 1].forEach((c) => {
         const x = a.x + c * (cw + 4);
         panel(ctx, x, y, cw, h);
         drawText(ctx, CONF[c] + ' CONFERENCE', x + 6, y + 5, COL.gold, 1);
         drawText(ctx, 'W-L     PF  PA', x + cw - 6, y + 5, COL.dim, 1, 'right');
-        standings(fr, c).forEach((t, i) => {
-          const yy = y + 17 + i * 11;
-          if (t.id === fr.userId) { ctx.fillStyle = '#3d3570'; ctx.fillRect(x + 2, yy - 2, cw - 4, 11); }
-          drawText(ctx, `${i + 1}${i < per ? '*' : ' '} ${t.abbr} ${t.name}`.slice(0, 18), x + 6, yy, '#ffffff', 1);
-          drawText(ctx, `${rec(t).padEnd(6)} ${String(t.pf).padStart(3)} ${String(t.pa).padStart(3)}`, x + cw - 6, yy, '#ffffff', 1, 'right');
+        // rows: a header per division, then its teams; * marks a current playoff spot
+        const seeds = playoffSeeds(fr, c);
+        const rows = [];
+        const divs = [...new Set(standings(fr, c).map((t) => divOf(t)))].sort();
+        for (const d of divs) { rows.push({ head: DIVS[d] || 'DIVISION ' + (d + 1) }); for (const t of standings(fr, c, d)) rows.push({ t }); }
+        this.list(ctx, 'stand' + c, x + 2, y + 14, cw - 4, h - 16, rows.length, 10, (i, rx, ry, rw) => {
+          const r = rows[i];
+          if (r.head) { drawText(ctx, r.head, rx + 4, ry + 2, COL.dim, 1); return; }
+          const t = r.t, sd = seeds.indexOf(t.id);
+          if (t.id === fr.userId) { ctx.fillStyle = '#3d3570'; ctx.fillRect(rx, ry, rw, 10); }
+          drawText(ctx, (sd >= 0 ? String(sd + 1) : ' ').padStart(2) + ' ' + teamName(t).slice(0, 13), rx + 4, ry + 2, sd >= 0 ? '#ffffff' : '#c9c5dc', 1);
+          drawText(ctx, `${rec(t).padEnd(6)} ${String(t.pf).padStart(3)} ${String(t.pa).padStart(3)}`, rx + rw - 4, ry + 2, '#ffffff', 1, 'right');
         });
       });
     } else if (s === 1) {
@@ -366,17 +372,19 @@ export class HubScene extends Base {
     } else if (s === 3) {
       panel(ctx, a.x, y, a.w, h);
       const P = fr.playoff;
-      if (!P) { drawText(ctx, `TOP ${fr.cfg.playoffTeams} TEAMS (${fr.cfg.playoffTeams / 2} PER CONFERENCE) MAKE THE PLAYOFFS`, a.x + a.w / 2, y + 30, '#ffffff', 1, 'center'); return; }
+      if (!P) { drawText(ctx, `${fr.cfg.playoffTeams} TEAMS MAKE THE PLAYOFFS: ${Math.floor(fr.cfg.playoffTeams / 2)} PER CONFERENCE, DIVISION WINNERS SEEDED FIRST`, a.x + a.w / 2, y + 30, '#ffffff', 1, 'center'); return; }
       drawText(ctx, P.done ? 'CHAMPION: ' + teamName(fr.teams[P.champion]) : 'NOW: ' + P.roundName, a.x + 8, y + 5, COL.gold, 1);
       [0, 1].forEach((c) => {
-        drawText(ctx, CONF[c] + ' SEEDS', a.x + 8 + c * (a.w / 2), y + 19, COL.dim, 1);
+        drawText(ctx, CONF[c] + ' SEEDS', a.x + 8 + c * (a.w / 2), y + 17, COL.dim, 1);
         P.seeds[c].forEach((id, i) => {
           const alive = P.alive[c].includes(id) && !P.done;
-          drawText(ctx, `${i + 1}. ${teamName(fr.teams[id])}`, a.x + 8 + c * (a.w / 2), y + 30 + i * 10, alive ? '#ffffff' : '#6c6788', 1);
+          drawText(ctx, `${i + 1}. ${teamName(fr.teams[id])}`, a.x + 8 + c * (a.w / 2), y + 27 + i * 9, alive ? '#ffffff' : '#6c6788', 1);
         });
       });
-      drawText(ctx, 'RESULTS', a.x + 8, y + 78, COL.dim, 1);
-      P.results.forEach((r, i) => drawText(ctx, `${fr.teams[r.a].abbr} ${r.as} @ ${fr.teams[r.h].abbr} ${r.hs}${r.ot ? ' OT' : ''}`, a.x + 8 + (i % 2) * (a.w / 2), y + 89 + Math.floor(i / 2) * 10, '#ffffff', 1));
+      const ry0 = y + 27 + Math.max(P.seeds[0].length, P.seeds[1].length) * 9 + 4;
+      drawText(ctx, 'RESULTS', a.x + 8, ry0, COL.dim, 1);
+      const cols = 3, cwid = (a.w - 16) / cols;
+      P.results.forEach((r, i) => drawText(ctx, `${fr.teams[r.a].abbr} ${r.as} @ ${fr.teams[r.h].abbr} ${r.hs}${r.ot ? ' OT' : ''}`, a.x + 8 + (i % cols) * cwid, ry0 + 11 + Math.floor(i / cols) * 9, '#ffffff', 1));
     } else if (s === 4) {
       panel(ctx, a.x, y, a.w, h);
       const cr = fr.coachRecord;
@@ -425,9 +433,9 @@ export class HubScene extends Base {
     if (tradeDeadlinePassed(fr)) { panel(ctx, a.x, a.y, a.w, a.h); drawText(ctx, 'THE TRADE DEADLINE HAS PASSED. TRADES REOPEN IN THE OFFSEASON.', a.x + a.w / 2, a.y + 30, COL.dim, 1, 'center'); return; }
     const pt = fr.teams[tr.partner];
     const reset = () => { tr.give.clear(); tr.get.clear(); tr.givePk.clear(); tr.getPk.clear(); tr.verdict = null; };
-    if (this.btn(ctx, a.x, a.y, 16, 14, '<', { color: COL.panel2 })) { tr.partner = (tr.partner + 15) % 16; if (tr.partner === fr.userId) tr.partner = (tr.partner + 15) % 16; reset(); }
+    if (this.btn(ctx, a.x, a.y, 16, 14, '<', { color: COL.panel2 })) { { const n = fr.teams.length; tr.partner = (tr.partner + n - 1) % n; if (tr.partner === fr.userId) tr.partner = (tr.partner + n - 1) % n; } reset(); }
     drawText(ctx, 'TRADE WITH ' + teamName(pt), a.x + 22, a.y + 4, '#ffffff', 1);
-    if (this.btn(ctx, a.x + 22 + textWidth('TRADE WITH ' + teamName(pt)) + 6, a.y, 16, 14, '>', { color: COL.panel2 })) { tr.partner = (tr.partner + 1) % 16; if (tr.partner === fr.userId) tr.partner = (tr.partner + 1) % 16; reset(); }
+    if (this.btn(ctx, a.x + 22 + textWidth('TRADE WITH ' + teamName(pt)) + 6, a.y, 16, 14, '>', { color: COL.panel2 })) { { const n = fr.teams.length; tr.partner = (tr.partner + 1) % n; if (tr.partner === fr.userId) tr.partner = (tr.partner + 1) % n; } reset(); }
     const cw = Math.floor((a.w - 4) / 2), ly = a.y + 18, lh = a.h - 46;
     const col = (team, sel, selPk, x, key) => {
       const roster = this.sortedRoster(team);

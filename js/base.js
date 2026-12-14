@@ -106,9 +106,25 @@ export function drawBackdrop(ctx, g, t, teams = null, dim = 0.55) {
 
 export function teamTile(ctx, g, t, x, y, w, h, sel, sub = '') {
   panel(ctx, x, y, w, h, sel ? shade(t.c1, 0.9) : COL.panel, sel ? COL.gold : COL.edge);
-  drawHelmet(ctx, t, x + Math.round(w / 2 - 11), y + 4, 1);
-  drawText(ctx, t.abbr, x + w / 2, y + 22, sel ? '#ffffff' : COL.white, 1, 'center');
-  if (sub) drawText(ctx, sub, x + w / 2, y + 31, COL.dim, 1, 'center');
+  ctx.fillStyle = t.c1; ctx.fillRect(x + 1, y + 1, w - 2, 2);
+  const top = h < 36 ? 4 : 5;
+  drawHelmet(ctx, t, x + Math.round(w / 2 - 11), y + top, 1);
+  drawText(ctx, t.abbr, x + w / 2, y + top + 18, sel ? '#ffffff' : COL.white, 1, 'center');
+  if (sub && h >= 36) drawText(ctx, sub, x + w / 2, y + top + 27, COL.dim, 1, 'center');
+}
+
+// Positions for a 32-team grid: 8 columns (two divisions per row), 4 rows, a gap between conferences.
+export function teamGrid(W, n, y0, th, cols = 8) {
+  const gap = 2, divGap = 5, confGap = 4;
+  const tw = Math.floor((W - 12 - gap * (cols - 2) - divGap) / cols);
+  const x0 = Math.round((W - (cols * tw + gap * (cols - 2) + divGap)) / 2);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const c = i % cols, r = Math.floor(i / cols);
+    out.push({ x: x0 + c * (tw + gap) + (c >= cols / 2 ? divGap - gap : 0), y: y0 + r * (th + gap) + (r >= 2 ? confGap : 0), w: tw, h: th });
+  }
+  const last = out[n - 1];
+  return { cells: out, bottom: last ? last.y + th : y0 };
 }
 
 export function statLine(p, s) {

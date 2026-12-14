@@ -1,26 +1,56 @@
 // Teams, players, ratings, contracts and saved settings.
 import { rnd, irnd, clamp, pick, gauss, withSeed, avg } from './util.js';
 
+// 32 city teams: two conferences of four divisions. Teams go by their city; a nickname is optional (team editor).
+const T = (city, abbr, c1, c2, helmet, pants, tier, extra = {}) => ({ city, name: '', abbr, c1, c2, helmet, pants, tier, ...extra });
 export const BASE_TEAMS = [
-  { city: 'HARBOR', name: 'HAWKS', abbr: 'HAR', c1: '#1f3a68', c2: '#f39237', helmet: '#1f3a68', pants: '#e9e4d8', tier: 74 },
-  { city: 'IRONVALE', name: 'MINERS', abbr: 'IRV', c1: '#3b3b44', c2: '#e8b931', helmet: '#e8b931', pants: '#3b3b44', tier: 70 },
-  { city: 'MESA', name: 'SCORPIONS', abbr: 'MES', c1: '#c2522d', c2: '#f3d9a4', helmet: '#f3d9a4', pants: '#c2522d', tier: 66 },
-  { city: 'BAYOU', name: 'GATORS', abbr: 'BAY', c1: '#226b45', c2: '#f2c230', helmet: '#226b45', pants: '#f2c230', tier: 72 },
-  { city: 'SUMMIT', name: 'YETIS', abbr: 'SUM', c1: '#5fb3dd', c2: '#ffffff', helmet: '#ffffff', pants: '#2d5f8a', tier: 68, stripe: 'double' },
-  { city: 'METRO', name: 'COMETS', abbr: 'MET', c1: '#5b3aa0', c2: '#d6d6e6', helmet: '#d6d6e6', pants: '#5b3aa0', tier: 76 },
-  { city: 'PRAIRIE', name: 'BISON', abbr: 'PRA', c1: '#6e4a2f', c2: '#efe2c4', helmet: '#6e4a2f', pants: '#efe2c4', tier: 63 },
-  { city: 'COASTAL', name: 'SHARKS', abbr: 'COA', c1: '#169aa4', c2: '#1d1d22', helmet: '#169aa4', pants: '#f4f4f4', tier: 71 },
-  { city: 'PINE RIDGE', name: 'LUMBERJACKS', abbr: 'PRL', c1: '#c23b2e', c2: '#1e3d2a', helmet: '#1e3d2a', pants: '#f0ead6', tier: 65 },
-  { city: 'NEON CITY', name: 'KNIGHTS', abbr: 'NEO', c1: '#24242e', c2: '#ff3ea5', helmet: '#24242e', pants: '#ff3ea5', tier: 78, mask: '#ff3ea5' },
-  { city: 'CANYON', name: 'COYOTES', abbr: 'CAN', c1: '#7a2430', c2: '#dca35e', helmet: '#dca35e', pants: '#7a2430', tier: 67 },
-  { city: 'NORTHGATE', name: 'OWLS', abbr: 'NGO', c1: '#2453c4', c2: '#ffd23f', helmet: '#2453c4', pants: '#ffffff', tier: 69 },
-  { city: 'RIVERTON', name: 'RAPIDS', abbr: 'RIV', c1: '#0e6fa8', c2: '#9be3f5', helmet: '#ffffff', pants: '#0e6fa8', tier: 64, stripe: 'none' },
-  { city: 'SUNPORT', name: 'PELICANS', abbr: 'SUN', c1: '#f08a24', c2: '#1b2a4a', helmet: '#f08a24', pants: '#ffffff', tier: 62 },
-  { city: 'GRANITE BAY', name: 'GOLEMS', abbr: 'GRB', c1: '#6f7782', c2: '#d4312e', helmet: '#6f7782', pants: '#d4312e', tier: 73, stripe: 'double' },
-  { city: 'FORGE CITY', name: 'HAMMERS', abbr: 'FRG', c1: '#8b1e1e', c2: '#c9c9c9', helmet: '#c9c9c9', pants: '#1c1c1c', tier: 75, mask: '#202020' },
+  // EAST - NORTH
+  T('HARBOR', 'HAR', '#1f3a68', '#f39237', '#1f3a68', '#e9e4d8', 74),
+  T('IRONVALE', 'IRV', '#2c2c34', '#e8b931', '#e8b931', '#2c2c34', 70, { mask: '#2c2c34' }),
+  T('NORTHGATE', 'NGT', '#2453c4', '#ffd23f', '#2453c4', '#ffffff', 69),
+  T('GLACIER', 'GLA', '#5fb3dd', '#1b2a4a', '#ffffff', '#1b2a4a', 63, { stripe: 'double' }),
+  // EAST - SOUTH
+  T('BAYOU', 'BAY', '#226b45', '#f2c230', '#226b45', '#f2c230', 72),
+  T('SUNPORT', 'SUN', '#f08a24', '#1b2a4a', '#f08a24', '#ffffff', 62),
+  T('CRESCENT BAY', 'CRB', '#169aa4', '#f26d5b', '#ffffff', '#169aa4', 66, { mask: '#169aa4' }),
+  T('MAGNOLIA', 'MAG', '#7a2430', '#efe2c4', '#efe2c4', '#7a2430', 68, { stripe: 'none' }),
+  // EAST - CENTRAL
+  T('METRO', 'MET', '#5b3aa0', '#d6d6e6', '#d6d6e6', '#5b3aa0', 76),
+  T('FORGE CITY', 'FRG', '#8b1e1e', '#c9c9c9', '#c9c9c9', '#1c1c1c', 75, { mask: '#202020' }),
+  T('STONEBRIDGE', 'STB', '#6f7782', '#2fa84f', '#6f7782', '#ffffff', 64, { stripe: 'double' }),
+  T('KINGSPORT', 'KNG', '#d4312e', '#ffffff', '#d4312e', '#ffffff', 71, { mask: '#ffffff' }),
+  // EAST - COAST
+  T('COASTAL', 'COA', '#1e8a9a', '#1d1d22', '#1e8a9a', '#f4f4f4', 71),
+  T('RIVERTON', 'RIV', '#0e6fa8', '#9be3f5', '#ffffff', '#0e6fa8', 64, { stripe: 'none' }),
+  T('LAKESHORE', 'LKS', '#1b2a4a', '#b8c0cc', '#b8c0cc', '#1b2a4a', 67),
+  T('ASHFORD', 'ASH', '#5a3a22', '#f08a24', '#f08a24', '#ffffff', 61),
+  // WEST - NORTH
+  T('PINE RIDGE', 'PRL', '#c23b2e', '#1e3d2a', '#1e3d2a', '#f0ead6', 65),
+  T('SUMMIT', 'SUM', '#4aa3df', '#ffffff', '#ffffff', '#2d5f8a', 68, { stripe: 'double' }),
+  T('TIMBER FALLS', 'TMB', '#1e5a32', '#ffffff', '#1e5a32', '#ffffff', 70, { mask: '#ffffff' }),
+  T('COPPER HILL', 'COP', '#b86b3a', '#1d1c24', '#b86b3a', '#1d1c24', 66),
+  // WEST - SOUTH
+  T('MESA', 'MES', '#c2522d', '#f3d9a4', '#f3d9a4', '#c2522d', 66),
+  T('CANYON', 'CAN', '#8f2b3c', '#dca35e', '#dca35e', '#8f2b3c', 67),
+  T('DRY CREEK', 'DRY', '#f2c230', '#1d1c24', '#1d1c24', '#f2c230', 63, { mask: '#f2c230' }),
+  T('SOL VISTA', 'SOL', '#ef7f22', '#18a5a7', '#18a5a7', '#ffffff', 69),
+  // WEST - CENTRAL
+  T('PRAIRIE', 'PRA', '#6e4a2f', '#efe2c4', '#6e4a2f', '#efe2c4', 63),
+  T('GRANITE BAY', 'GRB', '#5e6670', '#d4312e', '#5e6670', '#d4312e', 73, { stripe: 'double' }),
+  T('THUNDER VALLEY', 'THV', '#1f2d6b', '#ffd23f', '#ffd23f', '#1f2d6b', 77),
+  T('REDWOOD', 'RWD', '#7d1f1a', '#e8b931', '#7d1f1a', '#e8b931', 72),
+  // WEST - COAST
+  T('NEON CITY', 'NEO', '#24242e', '#ff3ea5', '#24242e', '#ff3ea5', 78, { mask: '#ff3ea5' }),
+  T('STARFALL', 'STF', '#2a2350', '#c9c9d9', '#c9c9d9', '#2a2350', 74),
+  T('WESTHAVEN', 'WHV', '#2a8c5a', '#1b2a4a', '#1b2a4a', '#ffffff', 65),
+  T('BLACKWATER', 'BLK', '#151518', '#1fb5a8', '#151518', '#151518', 70, { mask: '#1fb5a8' }),
 ];
 export const CONF = ['EAST', 'WEST'];
-export const confOf = (id) => (id < 8 ? 0 : 1);
+export const DIVS = ['NORTH', 'SOUTH', 'CENTRAL', 'COAST'];
+// Conference and division are stored on franchise teams (older saves have 16 teams); these give the defaults.
+export const confOf = (t) => (typeof t === 'object' ? (t.conf ?? (t.id < 16 ? 0 : 1)) : t < 16 ? 0 : 1);
+export const divOf = (t) => (typeof t === 'object' ? (t.div ?? Math.floor((t.id % 16) / 4)) : Math.floor((t % 16) / 4));
+export const divName = (t) => CONF[confOf(t)] + ' ' + DIVS[divOf(t)];
 
 const FIRST = ['JAKE', 'MARCUS', 'TYLER', 'DEVON', 'CHRIS', 'ANDRE', 'RYAN', 'JALEN', 'COLE', 'TREY', 'MASON', 'DARIUS', 'EVAN', 'KYLE', 'JORDAN', 'TERRELL', 'BRANDON', 'LUKE', 'ISAIAH', 'CALEB', 'OMAR', 'DANTE', 'REGGIE', 'SETH', 'VICTOR', 'MILES', 'NATE', 'ZACH', 'LANCE', 'HECTOR', 'TOMMY', 'BRYCE', 'QUINN', 'ROMAN', 'DEREK', 'JAMAL', 'PAULO', 'EZRA', 'GRANT', 'SAM', 'TOBIAS', 'KENJI', 'MALIK', 'OWEN', 'AARON', 'BEN', 'CURTIS', 'DION', 'ELI', 'FELIX', 'GAVIN', 'HUGO', 'IVAN', 'JOEL', 'KOFI', 'LEON', 'MATEO', 'NICO', 'OSCAR', 'PRESTON', 'RAFAEL', 'SHANE', 'TRENT', 'URIAH', 'VANCE', 'WES', 'XAVIER', 'YUSUF', 'ZION', 'ABEL', 'BRODY', 'CYRUS', 'DRAKE', 'EMMETT', 'FORD', 'GIDEON', 'HANK', 'IKE', 'JUDE', 'KAI', 'LIAM', 'MAX', 'NOAH', 'OTIS', 'PIERCE', 'REX', 'SILAS', 'TATE', 'VINCE', 'WADE'];
 const LAST = ['MILLER', 'CARTER', 'BROOKS', 'WALKER', 'HAYES', 'REED', 'BELL', 'PRICE', 'WARD', 'FOSTER', 'GRAY', 'HUGHES', 'MYERS', 'PERRY', 'BUTLER', 'BARNES', 'FISHER', 'COLEMAN', 'SIMMONS', 'PATTERSON', 'REYNOLDS', 'HAMILTON', 'GRAHAM', 'KIM', 'WALLACE', 'WEST', 'HAYNES', 'OKAFOR', 'RIVERA', 'NGUYEN', 'SANTOS', 'DUBOIS', 'KOWALSKI', 'LINDQVIST', 'MORALES', 'PARK', 'ABARA', 'STONE', 'FINCH', 'VOSS', 'TATE', 'BOONE', 'ADEYEMI', 'BLACKWOOD', 'CRANE', 'DALTON', 'ELLIS', 'FLYNN', 'GARRISON', 'HOLLOWAY', 'IVERSON', 'JENSEN', 'KNOX', 'LAWSON', 'MERCER', 'NASH', 'OSEI', 'PRUITT', 'QUARLES', 'RHODES', 'SUTTON', 'TORRES', 'UPTON', 'VARGAS', 'WINSLOW', 'YATES', 'ZIMMER', 'ASHFORD', 'BRADDOCK', 'CHAMBERS', 'DRUMMOND', 'EATON', 'FAIRLEY', 'GOODE', 'HOLT', 'INGRAM', 'JOYNER', 'KEMP', 'LACY', 'MOSS', 'NOBLE', 'OWUSU', 'PENN', 'RIGGS', 'SHAW', 'THORNE', 'VANCE', 'WOLFE', 'YOUNG'];
@@ -114,11 +144,11 @@ export function makeRoster(tier) {
 }
 
 export function identity(t) {
-  return { city: t.city, name: t.name, abbr: t.abbr, c1: t.c1, c2: t.c2, helmet: t.helmet, pants: t.pants, mask: t.mask || '#c8c8c8', stripe: t.stripe || 'single', logo: t.logo || t.abbr[0] };
+  return { city: t.city, name: t.name || '', abbr: t.abbr, c1: t.c1, c2: t.c2, helmet: t.helmet, pants: t.pants, mask: t.mask || '#c8c8c8', stripe: t.stripe || 'single', logo: t.logo || t.abbr[0] };
 }
 
 export function makeTeam(id, base, withRoster = true) {
-  const t = { id, ...identity(base), tier: base.tier, roster: [], depth: {}, strategy: { pass: 50, aggr: 50, blitz: 40 }, w: 0, l: 0, tie: 0, pf: 0, pa: 0, streak: 0 };
+  const t = { id, conf: confOf(id), div: divOf(id), ...identity(base), tier: base.tier, roster: [], depth: {}, strategy: { pass: 50, aggr: 50, blitz: 40 }, w: 0, l: 0, tie: 0, pf: 0, pa: 0, streak: 0 };
   if (withRoster) { t.roster = makeRoster(base.tier); autoDepth(t); }
   return t;
 }
@@ -177,7 +207,7 @@ export function teamRatings(t) {
 export function payroll(t) { return Math.round(t.roster.reduce((s, p) => s + p.contract.sal, 0) * 10) / 10; }
 export const pname = (p) => (p ? p.first[0] + '. ' + p.last : '-');
 export const fullName = (p) => p.first + ' ' + p.last;
-export const teamName = (t) => t.city + ' ' + t.name;
+export const teamName = (t) => (t.name ? t.city + ' ' + t.name : t.city);
 
 // ----------------------------------------------------------------- settings
 const SKEY = 'pixelgridiron.v2.settings';
@@ -186,15 +216,15 @@ export const DEFAULT_SETTINGS = {
   weather: 'random', time: 'random', ot: true,
   aimSens: 1, invertAim: false, swipeSens: 1, landing: true, hints: true, lefty: false, routes: true,
   master: 0.8, sfx: 1, crowd: 0.6, music: 0.5, sound: true,
-  shake: true, names: true, res: 'normal', fps: false,
-  seasonLen: 14, playoffTeams: 6, cap: 200, ownerPressure: true, autoSave: true, injuryRate: 1, progression: 1,
+  shake: true, names: true, res: 'normal', fps: false, autoFS: true,
+  seasonLen: 14, playoffTeams: 12, cap: 200, ownerPressure: true, autoSave: true, injuryRate: 1, progression: 1,
 };
 export function loadSettings() {
   try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch (e) { return { ...DEFAULT_SETTINGS }; }
 }
 export function saveSettings(s) { try { localStorage.setItem(SKEY, JSON.stringify(s)); } catch (e) {} }
 
-const CKEY = 'pixelgridiron.v2.custom';
+const CKEY = 'pixelgridiron.v3.custom'; // v2 edits were for the old 16-team lineup
 export function loadCustom() { try { return JSON.parse(localStorage.getItem(CKEY) || '{}'); } catch (e) { return {}; } }
 export function saveCustom(c) { try { localStorage.setItem(CKEY, JSON.stringify(c)); } catch (e) {} }
 export function baseTeam(id, custom) { return { ...BASE_TEAMS[id], ...(custom?.[id] || {}) }; }

@@ -3,7 +3,7 @@
 // opponent has the ball, so on screen the user always attacks to the right.
 import { FW, FC } from './render.js';
 import { sfx, cheer } from './audio.js';
-import { lineup, pname } from './data.js';
+import { lineup, pname, teamName } from './data.js';
 import { unit, simDrive, fgProb, maxFG, bump } from './league.js';
 import { rnd, irnd, clamp, gauss, pick } from './util.js';
 import { drawMethods } from './matchdraw.js';
@@ -624,7 +624,7 @@ export class Match {
       if (u >= 1) {
         this.ball = { state: 'held', holder: qb, x: qb.x, y: qb.y, z: 1 };
         this.phase = this.kneel ? 'kneel' : this.isRun ? 'handoff' : 'drop';
-        if (this.kneel) { qb.down = true; this.later(0.5, () => this.endPlay({ type: 'down', x: qb.x, c: qb })); this.phase = 'done'; }
+        if (this.kneel) { qb.pose = 'kneel'; qb.poseT = 3; this.later(0.5, () => this.endPlay({ type: 'down', x: qb.x, c: qb })); this.phase = 'done'; }
       }
     }
     if (b.state === 'air') this.updateBallAir(dt);
@@ -698,7 +698,7 @@ export class Match {
     if (c.diveT > 0) {
       c.diveT -= dt;
       c.dvx = c.vx = sp * 1.15 * dirX; c.dvy = c.vy = 0;
-      if (c.diveT <= 0) { c.down = true; this.endPlay({ type: 'down', x: c.x + 0.3 * dirX, c, dive: true }); }
+      if (c.diveT <= 0) { c.down = true; c.dove = true; this.endPlay({ type: 'down', x: c.x + 0.3 * dirX, c, dive: true }); }
       return;
     }
     if (c.jukeT > 0) { c.jukeT -= dt; c.dvx = c.vx = sp * 0.55 * dirX; c.dvy = c.vy = c.jukeDir * sp * 1.2; return; }
@@ -775,6 +775,8 @@ export class Match {
           this.toCarrier(rb, this.readT);
           rb.auto = { y: this.hole.y, t: 0.55 };
           p.mode = 'escort';
+        } else if (this.ball.holder === p && this.phase === 'handoff' && (this.playT > 1.6 || rb.stun > 0 || rb.down)) {
+          this.toCarrier(p, this.readT); // the back never got there: the QB keeps it
         }
         return;
       }
@@ -1055,7 +1057,7 @@ export class Match {
   }
 
   tackle(c, d, sack = false) {
-    c.down = true; d.down = true; d.stun = 1; c.stun = 1;
+    c.down = true; d.down = true; d.dove = true; d.stun = 1; c.stun = 1;
     c.vx *= 0.3; c.vy *= 0.3;
     if (this.S.shake) this.cam.shake = 2;
     this.dust(c.x, c.y, 8);
@@ -1294,8 +1296,9 @@ export class Match {
   touchdown(tk, defensive = false) {
     this.score[tk] += 6;
     this.scorer = tk;
-    this.setBanner('TOUCHDOWN!', this.T[tk].city + ' ' + this.T[tk].name, 2.4, tk === 'user' ? '#ffd23f' : '#ff6b5e');
+    this.setBanner('TOUCHDOWN!', teamName(this.T[tk]), 2.4, tk === 'user' ? '#ffd23f' : '#ff6b5e');
     if (tk === 'user') { sfx.td(); this.celebrate(); } else { sfx.bad(); cheer(0.5); }
+    for (const p of this.players) if (p.tk === tk && !p.down) { p.pose = 'celebrate'; p.poseT = 2.6; p.dvx = p.dvy = 0; p.mode = 'idle'; }
     if (this.overtime || this.drill?.oneDrive) return this.later(2.4, () => this.gameOver());
     this.later(2.5, () => this.toPAT(tk));
   }
